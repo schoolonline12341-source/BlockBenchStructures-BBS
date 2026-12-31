@@ -28,18 +28,21 @@ jobs:
         run: cargo clippy --fix --allow-dirty --allow-staged --all-targets -- -D warnings || true
       - name: capture remaining clippy errors as a report file
         run: |
-          cargo clippy --all-targets --message-format=json 2>/dev/null \
-            | python3 -c '
-import json,sys
-lines=["# clippy report (remaining after --fix)",""]
-for l in sys.stdin:
-    try: m=json.loads(l)
-    except Exception: continue
-    if m.get("reason")=="compiler-message" and m["message"]["level"]=="error":
-        msg=m["message"]; sp=msg.get("spans",[{}])[0]
-        lines.append(f"- `{msg[\"message\"]}` at {sp.get(\"file_name\",\"?\")}:{sp.get(\"line_start\",\"?\")}")
-open("CLIPPY-REPORT.md","w").write("\n".join(lines)+"\n")
-'
+          cat > /tmp/clippy_report.py <<'PY'
+          import json, sys
+          lines = ["# clippy report (remaining after --fix)", ""]
+          for l in sys.stdin:
+              try:
+                  m = json.loads(l)
+              except Exception:
+                  continue
+              if m.get("reason") == "compiler-message" and m["message"]["level"] == "error":
+                  msg = m["message"]
+                  sp = msg.get("spans", [{}])[0]
+                  lines.append("- `%s` at %s:%s" % (msg["message"], sp.get("file_name", "?"), sp.get("line_start", "?")))
+          open("CLIPPY-REPORT.md", "w").write("\n".join(lines) + "\n")
+          PY
+          cargo clippy --all-targets --message-format=json 2>/dev/null | python3 /tmp/clippy_report.py
           echo "report written"
       - name: commit + push
         run: |
