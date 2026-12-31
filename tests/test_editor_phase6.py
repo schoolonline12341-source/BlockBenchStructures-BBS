@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -172,7 +173,7 @@ def test_bench_tool_runs_within_budgets():
     import subprocess
     import sys
     cp = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "tools" / "bench.py"),
-                          "--out", str(Path(__file__).parent / ".bench_tmp.json")],
+                          "--out", str(Path(tempfile.gettempdir()) / "bf_bench_test.json")],
                          capture_output=True, text=True, timeout=600)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "OVER" not in cp.stdout
