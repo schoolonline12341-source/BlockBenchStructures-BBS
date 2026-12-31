@@ -67,10 +67,31 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "forge_check",
-        "description": "Read: full structural check (catalog validation, floating clusters, bounding box, block histogram) of a .mcstructure file.",
+        "description": "Read: full structural check (catalog validation, floating clusters, door clearance, connectors, enclosed interior, bounds, block histogram) of a .mcstructure file.",
         "inputSchema": {
             "type": "object",
             "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "forge_connectors",
+        "description": "Read: list and validate jigsaw/structure_block connectors (block-entity NBT preserved through transforms).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "forge_score",
+        "description": "Read: quality score (0-100) with hard gates (validation, floating, doors, connectors, bounds, palette).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "bedrock_version": {"type": "string", "default": "1.26.70"},
+            },
             "required": ["path"],
         },
     },
@@ -343,6 +364,17 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         from . import checks
         grid = mcstructure.load(_str_arg(args, "path"))
         return checks.check_structure(grid)
+
+    if name == "forge_connectors":
+        from .connectors import find_connectors, validate_connectors
+        grid = mcstructure.load(_str_arg(args, "path"))
+        return {"connectors": find_connectors(grid),
+                "problems": validate_connectors(grid)}
+
+    if name == "forge_score":
+        from .score import score_build
+        grid = mcstructure.load(_str_arg(args, "path"))
+        return score_build(grid, _str_arg(args, "bedrock_version", "1.26.70"))
 
     if name == "forge_validate_block":
         cat = load_catalog()

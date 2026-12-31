@@ -1,13 +1,22 @@
-# Block catalog
+# Block catalog (multi-version, P2.4)
 
-The catalog (`src/bedrock_forge/catalog.json`, committed) is generated from
-PrismarineJS/minecraft-data for **Bedrock 1.26.70**: 1,507 block IDs and
-25,047 permutations, each with its state names, types (bool/int/string or
-`{min,max}` ranges) and defaults. Sources are credited in `docs/REFERENCES.md`.
+Catalogs are generated from PrismarineJS/minecraft-data and committed, so a
+fresh clone validates offline. Shipped versions:
 
-- `forge --bedrock-version 1.26.70 ...` selects the catalog (default
-  `1.26.70`; the flag exists so multi-version catalogs can be added without
-  code changes).
+| version | file | blocks |
+|---|---|---|
+| `1.20.0` | `src/bedrock_forge/catalogs/catalog-1.20.0.json` | 839 |
+| `1.21.50` | `src/bedrock_forge/catalogs/catalog-1.21.50.json` | 1,253 |
+| `1.26.70` (default) | `src/bedrock_forge/catalog.json` | 1,507 (25,047 permutations) |
+
+Each catalog entry carries state names, types (bool/int/string or
+`{min,max}` ranges) and defaults. Sources are credited in
+`docs/REFERENCES.md`.
+
+- `bedrock-forge --bedrock-version 1.21.50 ...` selects the catalog globally
+  (CLI, REPL, batch, MCP `forge_score`, and `validate-block`).
+  `available_versions()` lists the shipped set; an unknown version raises a
+  structured `unknown_bedrock_version` error with the valid alternatives.
 - `validate-block` checks block IDs and state values/types against the catalog
   (`unknown_block`, `unknown_state`, `invalid_state` error codes).
 - Palette states are serialized with their **schema NBT tag type**
@@ -24,5 +33,10 @@ PrismarineJS/minecraft-data for **Bedrock 1.26.70**: 1,507 block IDs and
 python tools/build_catalog.py --bedrock-version 1.26.70 --out src/bedrock_forge/catalog.json
 ```
 
-Adding another version means committing `catalog-<version>.json` and mapping
-`--bedrock-version` to it in `catalog.py`.
+Adding another version means committing
+`src/bedrock_forge/catalogs/catalog-<version>.json` — `catalog.py` picks it up
+automatically:
+
+```sh
+python tools/build_catalog.py --bedrock-version 1.21.90 --out src/bedrock_forge/catalogs/catalog-1.21.90.json
+```

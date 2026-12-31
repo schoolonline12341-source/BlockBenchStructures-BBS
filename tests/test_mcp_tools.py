@@ -36,7 +36,7 @@ def test_tools_list_shape():
     resp = handle_request({"jsonrpc": "2.0", "id": 0, "method": "tools/list"})
     tools = resp["result"]["tools"]
     assert tools == TOOLS
-    assert len(tools) == 10
+    assert len(tools) == 12  # M5: forge_connectors + forge_score added
     for t in tools:
         schema = t["inputSchema"]
         assert schema["type"] == "object"

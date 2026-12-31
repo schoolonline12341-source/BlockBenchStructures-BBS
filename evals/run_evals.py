@@ -94,7 +94,7 @@ def main() -> int:
         assert "result" in init, init
         tools = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "tools/list"})
         tool_names = {t["name"] for t in tools["result"]["tools"]}
-        assert len(tool_names) == 10, tool_names
+        assert len(tool_names) == 12, tool_names  # M5: +forge_connectors, forge_score
 
         rid = 1
         for task in TASKS["tasks"]:

@@ -31,6 +31,7 @@ from .model import VoxelGrid
 from .render import ascii_layer, render_isometric
 from .session import BatchError, Session, SessionLockedError, SessionStore
 from . import checks, recipe as recipe_mod, schem, bbmodel
+from .score import score_build
 
 DEFAULT_SESSION_FILE = Path(".bedrock-forge-session.mcstructure")
 
@@ -103,21 +104,9 @@ def _palette_legend(grid: VoxelGrid) -> list[str]:
 
 def _connector_summary(grid: VoxelGrid) -> list[dict]:
     """jigsaw / structure_block connector positions and directions from
-    block_position_data (block-entity NBT), preserved through transforms."""
-    out = []
-    for idx, data in sorted(grid.block_position_data.items()):
-        x, y, z = grid.coords(idx)
-        be = nbt.get_compound(data, "block_entity_data") or data
-        bid = nbt.get_string(be, "id", "") or ""
-        if "jigsaw" in bid.lower() or "structure_block" in bid.lower():
-            out.append({
-                "at": [x, y, z],
-                "id": bid,
-                "type": nbt.get_string(be, "metadata", "") or nbt.get_string(be, "data", "") or None,
-                "facing": nbt.get_string(be, "facing", "") or None,
-                "rotation": nbt.get_string(be, "rotation", "") or None,
-            })
-    return out
+    block-entity NBT, preserved (and direction-rotated) through transforms."""
+    from .connectors import find_connectors
+    return find_connectors(grid)
 
 
 def _session_path(ctx: click.Context) -> Path:
@@ -1083,6 +1072,89 @@ def cmd_export_bbmodel(ctx: click.Context, path: str | None, out_path: str, as_j
               text=f"Exported {out_path} ({n} bytes)")
     except (FileNotFoundError, mcstructure.StructureError, PathTraversalError) as e:
         _emit(False, "export-bbmodel", as_json, error={"code": "bbmodel_failed", "message": str(e)})
+        sys.exit(1)
+
+
+
+# ---------------------------------------------------------------------------
+# Connectors, BP scaffolding, quality score (P2.4 / P2.5)
+# ---------------------------------------------------------------------------
+
+@main.command("connectors")
+@click.argument("path", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_connectors(ctx: click.Context, path: str | None, as_json: bool) -> None:
+    """List jigsaw/structure_block connectors (position, fields) and validate them."""
+    from .connectors import find_connectors, validate_connectors
+    try:
+        grid = _load_active_grid(path, ctx)
+        conns = find_connectors(grid)
+        problems = validate_connectors(grid)
+        _emit(True, "connectors", as_json,
+              data={"connectors": conns, "problems": problems, "count": len(conns)},
+              text=f"{len(conns)} connector(s), {len(problems)} problem(s)")
+        if problems:
+            sys.exit(1)
+    except (FileNotFoundError, mcstructure.StructureError) as e:
+        _emit(False, "connectors", as_json, error={"code": "connectors_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("scaffold-bp")
+@click.argument("path", required=False)
+@click.option("--out", "bp_root", required=True, help="Behavior-pack root (the BP/ dir).")
+@click.option("--namespace", default="mystructure", show_default=True,
+              help="Structure namespace: BP/structures/<namespace>/<name>.mcstructure.")
+@click.option("--name", "name", default=None, help="Structure name (default: input file stem).")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_scaffold_bp(ctx: click.Context, path: str | None, bp_root: str, namespace: str,
+                    name: str | None, as_json: bool) -> None:
+    """Copy a .mcstructure into BP/structures/<namespace>/<name>.mcstructure.
+
+    Namespace rule: the structure id is <namespace>:<name> (e.g.
+    BP/structures/mystructure/house.mcstructure -> mystructure:house).
+    See docs/worldgen.md for facing_direction, adjustment_radius,
+    grounded/unburied/block_intersection placement semantics.
+    """
+    import re, shutil
+    try:
+        if not re.match(r"^[a-z0-9_.-]+$", namespace):
+            raise ValueError(f"invalid namespace {namespace!r} (lowercase a-z 0-9 _ . - only)")
+        grid = _load_active_grid(path, ctx)
+        src = Path(path) if path else Path(_session_path(ctx))
+        sname = name or src.stem
+        if not re.match(r"^[a-z0-9_.-]+$", sname):
+            raise ValueError(f"invalid structure name {sname!r}")
+        dest = safe_join(bp_root) / "structures" / namespace / f"{sname}.mcstructure"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(safe_join(str(src)), dest)
+        _emit(True, "scaffold-bp", as_json,
+              data={"structure_id": f"{namespace}:{sname}", "dest": str(dest),
+                    "size": list(grid.size)},
+              text=f"{namespace}:{sname} -> {dest}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
+        _emit(False, "scaffold-bp", as_json, error={"code": "scaffold_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("score")
+@click.argument("path", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_score(ctx: click.Context, path: str | None, as_json: bool) -> None:
+    """Quality score with hard gates for a build (see docs/quality-program.md)."""
+    try:
+        grid = _load_active_grid(path, ctx)
+        rep = score_build(grid, ctx.obj["bedrock_version"])
+        failed = ",".join(k for k, v in rep["gates"].items() if not v) or "none"
+        _emit(True, "score", as_json, data=rep,
+              text=f"score {rep['score']}/100 pass={rep['pass']} failed_gates={failed}")
+        if not rep["pass"]:
+            sys.exit(1)
+    except (FileNotFoundError, mcstructure.StructureError) as e:
+        _emit(False, "score", as_json, error={"code": "score_failed", "message": str(e)})
         sys.exit(1)
 
 

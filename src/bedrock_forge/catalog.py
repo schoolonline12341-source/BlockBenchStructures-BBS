@@ -37,7 +37,7 @@ STATE_TYPE_TO_NBT_TAG: dict[str, int] = {
 
 
 @dataclass
-class CatalogError:
+class CatalogError(Exception):
     code: str
     message: str
     block: str | None = None
@@ -54,20 +54,38 @@ class CatalogError:
         }
 
 
-@lru_cache(maxsize=8)
-def load_catalog(version: str = "1.26.70") -> dict:
-    """Load the committed catalog. ``version`` selects the catalog version.
+_CATALOG_DIR = Path(__file__).resolve().parent / "catalogs"
+DEFAULT_VERSION = "1.26.70"
 
-    Only the default version is shipped; other versions raise a structured
-    error (see docs/block-catalog.md for how to add one).
+
+def available_versions() -> list[str]:
+    """Shipped catalog versions, sorted (newest last)."""
+    vs = [DEFAULT_VERSION]
+    if _CATALOG_DIR.is_dir():
+        for f in _CATALOG_DIR.glob("catalog-*.json"):
+            vs.append(f.stem[len("catalog-"):])
+    return sorted(set(vs))
+
+
+@lru_cache(maxsize=8)
+def load_catalog(version: str = DEFAULT_VERSION) -> dict:
+    """Load the committed catalog for ``version``.
+
+    Shipped versions: see :func:`available_versions` (default 1.26.70 in
+    ``catalog.json``, others in ``catalogs/catalog-<version>.json``).
+    Unknown versions raise a structured error.
     """
-    if version != "1.26.70":
+    if version == DEFAULT_VERSION:
+        path = _CATALOG_PATH
+    else:
+        path = _CATALOG_DIR / f"catalog-{version}.json"
+    if not path.is_file():
         raise CatalogError(
             code="unknown_bedrock_version",
-            message=f"Bedrock catalog version {version!r} is not shipped; available: ['1.26.70']",
-            valid_alternatives=["1.26.70"],
+            message=f"Bedrock catalog version {version!r} is not shipped; available: {available_versions()}",
+            valid_alternatives=available_versions(),
         )
-    with open(_CATALOG_PATH, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 

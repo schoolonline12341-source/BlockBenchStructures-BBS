@@ -390,7 +390,14 @@ class VoxelGrid:
         try:
             from . import rust_core
             if rust_core.available():
-                return rust_core.default_core().transform(self, kind)
+                out_r = rust_core.default_core().transform(self, kind)
+                # rotate connector directional fields (jigsaw/structure_block NBT)
+                from .connectors import rotate_connector_data, CONNECTOR_BLOCKS
+                for idx, data in out_r.block_position_data.items():
+                    e0 = out_r.palette[out_r.primary[idx]] if out_r.primary[idx] >= 0 else None
+                    if e0 is not None and e0.name in CONNECTOR_BLOCKS:
+                        rotate_connector_data(data, kind)
+                return out_r
         except Exception:
             pass  # fall back to the pure-Python implementation below
         sx, sy, sz = self.size
@@ -407,6 +414,10 @@ class VoxelGrid:
             ox, oy, oz = self.coords(old_idx)
             nx, ny, nz = map_coord(ox, oy, oz)
             new_data = {k: nbt.deep_copy_tag(v) for k, v in data.items()}
+            from .connectors import rotate_connector_data, CONNECTOR_BLOCKS
+            e0 = self.palette[self.primary[old_idx]] if self.primary[old_idx] >= 0 else None
+            if e0 is not None and e0.name in CONNECTOR_BLOCKS:
+                rotate_connector_data(new_data, kind)
             # block-entity coordinates live inside the nested block_entity_data
             # compound (or at the top level for some writers) — transform both
             be = nbt.get_compound(new_data, "block_entity_data")

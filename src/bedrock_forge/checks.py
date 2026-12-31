@@ -116,16 +116,19 @@ def check_structure(grid: VoxelGrid, catalog: dict | None = None) -> dict:
     """Full `check structure` report."""
     from .catalog import load_catalog
     cat = catalog or load_catalog()
+    from .connectors import validate_connectors
     errs = grid.validate(cat)
     floats = grid.find_floating_clusters()
+    conn_problems = validate_connectors(grid)
     b = bounds(grid)
     h = histogram(grid)
     return {
-        "ok": not errs and not floats,
+        "ok": not errs and not floats and not conn_problems,
         "validation_errors": [e.to_dict() for e in errs],
         "floating_clusters": len(floats),
         "floating_cells": sum(len(c) for c in floats),
         "door_clearance_problems": door_clearance(grid),
+        "connector_problems": conn_problems,
         "enclosed_interior": enclosed_interior(grid),
         "bounding_box": b["bounds"],
         "block_histogram": h["histogram"],
