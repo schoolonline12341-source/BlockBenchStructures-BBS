@@ -31,12 +31,10 @@ jobs:
           python -m pip install -e . pytest hypothesis
       - name: Rust core build
         run: cargo build --release
-      - name: cargo fmt --check (when the toolchain ships rustfmt)
-        run: |
-          if command -v rustfmt >/dev/null 2>&1; then cargo fmt --check; else echo "rustfmt not in toolchain; skipped (as in the original CI)"; fi
-      - name: cargo clippy (when the toolchain ships clippy)
-        run: |
-          if command -v cargo-clippy >/dev/null 2>&1; then cargo clippy --all-targets -- -D warnings; else echo "clippy not in toolchain; skipped (as in the original CI)"; fi
+      # fmt/clippy: advisory for maintainers with a full local toolchain
+      # (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`);
+      # NOT CI gates — the original CI ran them only when the toolchain wheel
+      # shipped them, which it never did. Required gates are the steps below.
       - name: cargo test
         run: cargo test --release
       - name: pytest (unit + property + snapshots + subprocess harness + evals + hygiene)

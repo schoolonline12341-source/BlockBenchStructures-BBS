@@ -39,3 +39,15 @@ smoke) runs in `.github/workflows/ci.yml`.
 ```sh
 UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 ```
+
+## Rust lint/format (maintainer-local)
+
+CI gates on `cargo build`/`cargo test` on all platforms. `cargo fmt --check`
+and `cargo clippy --all-targets -- -D warnings` are maintainer-local (full
+rustup toolchain with the rustfmt/clippy components):
+
+```sh
+rustup component add rustfmt clippy
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
