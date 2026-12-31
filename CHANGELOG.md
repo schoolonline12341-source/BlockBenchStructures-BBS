@@ -33,7 +33,9 @@ version that changes a public contract.
   are now real CI gates on every matrix job (rustfmt/clippy components via
   `dtolnay/rust-toolchain@stable`); the codebase was formatted and
   clippy-fixed by a one-shot runner job. `TEST.md`/`CHANGELOG.md` cite the
-  newest green run 52901626335.
+  newest green run 52901626335. Vendored third-party code
+  (`crates/vendor/`) is workspace-`exclude`d so the gates cover only our
+  crates.
 
 ### Added
 - CLI-Anything harness layout: `cli_anything.bedrock_forge` package with the

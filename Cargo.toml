@@ -1,5 +1,9 @@
 [workspace]
 members = ["crates/forge-core"]
+# Vendored third-party code (pure-Rust zlib for Windows) is a path
+# dependency, not a workspace member: cargo fmt/clippy gates cover only our
+# own crates.
+exclude = ["crates/vendor"]
 resolver = "2"
 
 [profile.release]
