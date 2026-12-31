@@ -5,8 +5,13 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import tomllib
+import sys
 from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # Python 3.10 has no tomllib; parse the version line directly
+    tomllib = None
 
 from click.testing import CliRunner
 
@@ -17,8 +22,13 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def test_version_aligned_across_pyproject_package_and_cli():
-    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
-    assert pyproject["project"]["version"] == __version__
+    pp = (REPO / "pyproject.toml").read_text()
+    if tomllib is not None:
+        pyproject = tomllib.loads(pp)
+        assert pyproject["project"]["version"] == __version__
+    else:
+        m = re.search(r'(?m)^version = "([^"]+)"', pp)
+        assert m and m.group(1) == __version__
     r = CliRunner().invoke(main, ["version", "--json"])
     assert r.exit_code == 0
     assert json.loads(r.output)["data"]["version"] == __version__

@@ -79,7 +79,7 @@ mod imp {
     }
 
     pub fn version() -> String {
-        format!("miniz_oxide {}", miniz_oxide::compress::core::MZ_VERSION)
+        concat!("miniz_oxide ", env!("CARGO_PKG_VERSION")).to_string()
     }
 }
 
