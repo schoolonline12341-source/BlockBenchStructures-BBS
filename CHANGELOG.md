@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to Bedrock Forge. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versioning: [SemVer](https://semver.org/). Migration notes appear under each
+version that changes a public contract.
+
+## [0.2.0] — M3: harness, CI, MCP surface
+
+### Added
+- CLI-Anything harness layout: `cli_anything.bedrock_forge` package with the
+  `cli-anything-bedrock-forge` entry point; bare invocation starts a REPL that
+  dispatches every line through the real Click command tree
+  (`invoke_without_command=True`).
+- Session commands `open`, `save`, `status`, `undo`, `redo`, `set`, `fill`
+  with `--json` on every command and `--dry-run` on mutating ones; persistent
+  session state under an exclusive file lock (`SessionLock`,
+  `<session>.lock`), undo/redo persisted in a sidecar, auto-save after one-shot
+  mutations.
+- `SKILL.md` shipped inside the installed package
+  (`cli_anything/bedrock_forge/skills/bedrock-forge/SKILL.md`) and mirrored at
+  `skills/bedrock-forge/SKILL.md`; both pass `skills-ref validate`.
+- `TestCLISubprocess` / `_resolve_cli()` subprocess harness with real-file E2E
+  (CLI + REPL), hypothesis property tests, file-based golden snapshots
+  (`tests/snapshots/`, `UPDATE_SNAPSHOTS=1` to regenerate), MCP `tools/list`
+  SHA-256 pin.
+- MCP surface expanded 5 → 10 tools: added `forge_check`, `forge_import`,
+  `forge_transform`, `forge_batch`, `forge_session`; typed argument
+  validation, per-tool timeouts, structured error payloads.
+- `evals/` deterministic agent-style tasks + runner (`python evals/run_evals.py`).
+- CI (`.github/workflows/ci.yml`): pytest (3 OS × 3 Python), `cargo test`,
+  snapshot check, `skills-ref validate`, offline fresh-install smoke test.
+- Docs: `TEST.md`, `docs/mcp-tools.md`, `docs/batch-schema.md`,
+  `docs/recipe-format.md`, `docs/block-catalog.md`, `docs/adr/`,
+  `docs/ci-bedrockci.md`, `CONTRIBUTING.md`.
+
+### Fixed
+- `cli.py` `except` tuple contained `CatalogError` (a value class, not an
+  exception) → any handled error became a `TypeError` traceback.
+- REPL `set`/`fill` integer parsing now produces structured `bad_param`
+  errors.
+
+### Migration notes
+- `forge export` / `rotate` / `mirror` keep their CLI shape; `new` now writes
+  the session file by default (pass `--out` for a one-shot file).
+- MCP tool names are stable since 0.1.0; the five new names are additive.
+
+## [0.1.0] — M1/M2: core + Rust core
+
+### Added
+- Headless `.mcstructure` editor: v1/v2 read+write, v2 `compression=1`.
+- Rust core (`crates/forge-core`, std-only) behind one JSON-lines subprocess
+  boundary (`bedrock_forge.rust_core`); byte-identical to the pure-Python codec
+  (golden tests). Python fallback when the binary is absent.
+- Catalog-typed state NBT tags, semantic rotate/mirror transforms, bounded-
+  overhang floating-cluster rule, untrusted-input hardening (`safe_join`,
+  atomic writes, structured errors).
+- CLI: `new export inspect render rotate mirror batch validate-block version`;
+  MCP stdio server (5 tools initially); isometric PNG renderer.

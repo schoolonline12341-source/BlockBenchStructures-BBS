@@ -1,0 +1,41 @@
+# TEST.md — test plan and results
+
+## Plan
+
+| layer | what | where |
+|---|---|---|
+| unit | NBT codec, `.mcstructure` v1/v2/compressed, catalog validation, state tag types, transforms, floating clusters, security (traversal, malformed input) | `tests/test_nbt_and_mcstructure.py`, `test_state_tag_types.py`, `test_transform_fidelity.py`, `test_floating_clusters.py`, `test_security.py` |
+| rust core | `cargo test` (16 tests): NBT round-trip, mcstructure v1/v2/zlib, transforms; golden byte-identity vs Python | `crates/forge-core`, `tests/test_rust_core.py` |
+| property | hypothesis: NBT round-trip, ZYX index↔coords inverse, transform invariants (4×rot90 = identity, mirror² = identity), byte round-trip, malformed-never-panics | `tests/test_properties.py` |
+| harness (subprocess) | `TestCLISubprocess` + `_resolve_cli()`: real-file E2E over the CLI and REPL — generate, set/fill, undo/redo, 50-op batch dry-run + rollback, exclusive-lock rejection, structured errors (bad ints, traversal, unknown block), rotate/render/export | `tests/harness.py`, `tests/test_harness_subprocess.py` |
+| snapshots (golden) | `--help` of all 16 commands, `version --json` contract, error payloads, MCP `tools/list` SHA-256 — regenerate with `UPDATE_SNAPSHOTS=1` | `tests/test_snapshots.py`, `tests/snapshots/` |
+| MCP | all 10 tools via `handle_request`/`_dispatch_tool`, typed-arg errors, unknown tool, timeout guard | `tests/test_mcp_tools.py`, `tests/test_cli_session_mcp.py` |
+| evals | 10 deterministic agent-style tasks against a live MCP stdio server (tool choice, args, error recovery) | `evals/tasks.json`, `evals/run_evals.py`, `tests/test_evals.py` |
+| skill | `skills-ref validate` on both shipped SKILL.md copies | CI (`.github/workflows/ci.yml`) |
+| offline smoke | clean venv + `pip install --no-index` from wheelhouse → generate/check/render/export | `tools/smoke_offline.sh`, CI job `offline-smoke` |
+
+## Results (this environment, 2026-12-31)
+
+```
+$ cargo test --release
+test result: ok. 16 passed; 0 failed
+
+$ python -m pytest
+101 passed in ~10 s
+
+$ python evals/run_evals.py
+10/10 eval tasks passed
+
+$ skills-ref validate skills/bedrock-forge && skills-ref validate src/cli_anything/bedrock_forge/skills/bedrock-forge
+Valid skill: skills/bedrock-forge
+Valid skill: src/cli_anything/bedrock_forge/skills/bedrock-forge
+```
+
+Full CI (3 OS × 3 Python versions, cargo test, snapshots, skills-ref, offline
+smoke) runs in `.github/workflows/ci.yml`.
+
+## Regenerating snapshots
+
+```sh
+UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
+```

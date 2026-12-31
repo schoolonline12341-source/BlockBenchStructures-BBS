@@ -12,3 +12,7 @@ build/
 
 # Rust build artifacts (binary is rebuilt by CI / cargo build --release)
 /target/
+
+# offline smoke wheelhouse
+/wheelhouse/
+/evals/results.json
