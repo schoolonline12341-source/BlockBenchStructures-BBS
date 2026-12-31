@@ -1,0 +1,178 @@
+"""Committed Bedrock block/state catalog + validation.
+
+The catalog (``catalog.json``) is derived from PrismarineJS/minecraft-data
+Bedrock 1.26.70 ``blockStates.json`` + ``blocks.json`` (see
+``tools/build_catalog.py`` and ``docs/REFERENCES.md``). It is committed so a
+fresh clone validates offline with no network.
+
+``validate-block`` and ``--json`` errors use this catalog: on an invalid
+``minecraft:`` ID or state name/value, a structured error with valid
+alternatives is returned and no corrupted permutation is written.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+_CATALOG_PATH = Path(__file__).with_name("catalog.json")
+
+
+@dataclass
+class CatalogError:
+    code: str
+    message: str
+    block: str | None = None
+    state: str | None = None
+    valid_alternatives: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "code": self.code,
+            "message": self.message,
+            "block": self.block,
+            "state": self.state,
+            "valid_alternatives": self.valid_alternatives,
+        }
+
+
+@lru_cache(maxsize=8)
+def load_catalog(version: str = "1.26.70") -> dict:
+    """Load the committed catalog. ``version`` selects the catalog version.
+
+    Only the default version is shipped; other versions raise a structured
+    error (see docs/block-catalog.md for how to add one).
+    """
+    if version != "1.26.70":
+        raise CatalogError(
+            code="unknown_bedrock_version",
+            message=f"Bedrock catalog version {version!r} is not shipped; available: ['1.26.70']",
+            valid_alternatives=["1.26.70"],
+        )
+    with open(_CATALOG_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def catalog_version(catalog: dict) -> str:
+    return str(catalog.get("bedrock_version", "1.26.70"))
+
+
+def block_names(catalog: dict) -> list[str]:
+    return sorted(catalog["blocks"].keys())
+
+
+def get_block(catalog: dict, name: str) -> dict | None:
+    return catalog["blocks"].get(name)
+
+
+def normalize_block_name(name: str) -> str:
+    """Ensure a ``minecraft:`` namespace prefix."""
+    name = name.strip()
+    if ":" not in name:
+        return f"minecraft:{name}"
+    return name
+
+
+def validate_block(
+    catalog: dict, name: str, states: dict[str, object] | None = None
+) -> CatalogError | None:
+    """Validate a block ID + states against the catalog.
+
+    Returns ``None`` when valid, else a :class:`CatalogError` with valid
+    alternatives. State values must match the catalog domain exactly
+    (string states are strings, byte states are 0/1 ints, int states are ints).
+    """
+    norm = normalize_block_name(name)
+    entry = catalog["blocks"].get(norm)
+    if entry is None:
+        # Suggest close matches (prefix / substring)
+        base = norm.split(":", 1)[-1]
+        cands = [b for b in catalog["blocks"] if base in b or b.endswith(base)]
+        return CatalogError(
+            code="unknown_block",
+            message=f"Unknown block {norm!r}. Did you mean one of these?",
+            block=norm,
+            valid_alternatives=sorted(cands)[:10],
+        )
+    if states is None:
+        return None
+    valid_states: dict = entry.get("states", {})
+    for sname, sval in states.items():
+        if sname not in valid_states:
+            return CatalogError(
+                code="unknown_state",
+                message=f"Block {norm} has no state {sname!r}.",
+                block=norm,
+                state=sname,
+                valid_alternatives=sorted(valid_states.keys()),
+            )
+        domain = valid_states[sname]
+        expected_type = domain["type"]
+        values = domain["values"]
+        # Type check (bool is subclass of int in Python; reject bools for int states)
+        ok = False
+        if expected_type == "string":
+            ok = isinstance(sval, str) and sval in values
+        elif expected_type == "byte":
+            ok = isinstance(sval, int) and not isinstance(sval, bool) and sval in values
+        elif expected_type == "int":
+            ok = isinstance(sval, int) and not isinstance(sval, bool) and sval in values
+        else:  # pragma: no cover - future types
+            ok = sval in values
+        if not ok:
+            return CatalogError(
+                code="invalid_state_value",
+                message=(
+                    f"State {sname!r} on {norm} must be one of {values} "
+                    f"(type {expected_type}), got {sval!r}."
+                ),
+                block=norm,
+                state=sname,
+                valid_alternatives=[str(v) for v in values],
+            )
+    return None
+
+
+def default_states(catalog: dict, name: str) -> dict[str, object]:
+    entry = get_block(catalog, normalize_block_name(name))
+    if entry is None:
+        return {}
+    return dict(entry.get("default", {}))
+
+
+def all_permutations(catalog: dict, name: str) -> list[dict[str, object]]:
+    """Enumerate all valid permutations for a block (cartesian product of domains).
+
+    Used by tests and by ``palette`` inspection. Capped at 4096 perms.
+    """
+    import itertools
+
+    entry = get_block(catalog, normalize_block_name(name))
+    if entry is None:
+        return []
+    states: dict = entry.get("states", {})
+    if not states:
+        return [{}]
+    keys = sorted(states.keys())
+    domains = [states[k]["values"] for k in keys]
+    out = []
+    for combo in itertools.product(*domains):
+        out.append(dict(zip(keys, combo)))
+        if len(out) >= 4096:
+            break
+    return out
+
+
+__all__ = [
+    "CatalogError",
+    "load_catalog",
+    "catalog_version",
+    "block_names",
+    "get_block",
+    "normalize_block_name",
+    "validate_block",
+    "default_states",
+    "all_permutations",
+]

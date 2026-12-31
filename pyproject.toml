@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bedrock-forge"
+version = "0.1.0"
+description = "Bedrock Forge: AI-native, headless Minecraft Bedrock 3D structure editor (.mcstructure)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Bedrock Forge contributors" }]
+keywords = ["minecraft", "bedrock", "mcstructure", "voxel", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+]
+dependencies = [
+    "click>=8.0",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "hypothesis>=6.0"]
+mcp = []
+
+[project.scripts]
+bedrock-forge = "bedrock_forge.cli:main"
+cli-anything-bedrock-forge = "bedrock_forge.cli:main"
+forge = "bedrock_forge.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/schoolonline12341-source/BlockBenchStructures-BBS"
+Repository = "https://github.com/schoolonline12341-source/BlockBenchStructures-BBS"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

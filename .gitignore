@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.bedrock-forge-session.mcstructure
+*.mcstructure
+*.png
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
