@@ -5,12 +5,12 @@
 | layer | what | where |
 |---|---|---|
 | unit | NBT codec, `.mcstructure` v1/v2/compressed, catalog validation, state tag types, transforms, floating clusters, security (traversal, malformed input) | `tests/test_nbt_and_mcstructure.py`, `test_state_tag_types.py`, `test_transform_fidelity.py`, `test_floating_clusters.py`, `test_security.py` |
-| rust core | `cargo test` (16 tests): NBT round-trip, mcstructure v1/v2/zlib, transforms; golden byte-identity vs Python | `crates/forge-core`, `tests/test_rust_core.py` |
+| rust core | `cargo test` (19 tests): NBT round-trip, mcstructure v1/v2/zlib, transforms; golden byte-identity vs Python | `crates/forge-core`, `tests/test_rust_core.py` |
 | property | hypothesis: NBT round-trip, ZYX index↔coords inverse, transform invariants (4×rot90 = identity, mirror² = identity), byte round-trip, malformed-never-panics | `tests/test_properties.py` |
 | harness (subprocess) | `TestCLISubprocess` + `_resolve_cli()`: real-file E2E over the CLI and REPL — generate, set/fill, undo/redo, 50-op batch dry-run + rollback, exclusive-lock rejection, structured errors (bad ints, traversal, unknown block), rotate/render/export | `tests/harness.py`, `tests/test_harness_subprocess.py` |
-| snapshots (golden) | `--help` of all 16 commands, `version --json` contract, error payloads, MCP `tools/list` SHA-256 — regenerate with `UPDATE_SNAPSHOTS=1` | `tests/test_snapshots.py`, `tests/snapshots/` |
-| MCP | all 10 tools via `handle_request`/`_dispatch_tool`, typed-arg errors, unknown tool, timeout guard | `tests/test_mcp_tools.py`, `tests/test_cli_session_mcp.py` |
-| evals | 10 deterministic agent-style tasks against a live MCP stdio server (tool choice, args, error recovery) | `evals/tasks.json`, `evals/run_evals.py`, `tests/test_evals.py` |
+| snapshots (golden) | `--help` of all 68 commands, `version --json` contract, error payloads, MCP `tools/list` SHA-256 — regenerate with `UPDATE_SNAPSHOTS=1` | `tests/test_snapshots.py`, `tests/snapshots/` |
+| MCP | all 31 tools via `handle_request`/`_dispatch_tool`, typed-arg errors, unknown tool, timeout guard | `tests/test_mcp_tools.py`, `tests/test_cli_session_mcp.py` |
+| evals | 14 deterministic agent-style tasks against a live MCP stdio server (tool choice, args, error recovery); latest results committed at `evals/results.json` | `evals/tasks.json`, `evals/run_evals.py`, `tests/test_evals.py` |
 | skill | `skills-ref validate` on both shipped SKILL.md copies | CI (`.github/workflows/ci.yml`) |
 | offline smoke | clean venv + `pip install --no-index` from wheelhouse → generate/check/render/export | `tools/smoke_offline.sh`, CI job `offline-smoke` |
 
@@ -53,8 +53,9 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 `offline-smoke`. Each matrix job executes: `cargo build --release`,
 `cargo test --release`, per-file `pytest` steps + one full-suite step,
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
-`SKILL.md` copies. Latest green run (all 10 jobs success, every gate
-executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52952012636
+`SKILL.md` copies. Latest run (see Actions tab for current status): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions — the most recent run after the Phase 7 fixes is linked below.
+
+Latest run after Phase 7 fixes: https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52967387733 (was red on macOS/Windows due to `tools/bench.py` using Unix-only `resource`; fixed cross-platform in the follow-up commit)
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust

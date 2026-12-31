@@ -17,7 +17,6 @@ build/
 
 # offline smoke wheelhouse
 /wheelhouse/
-/evals/results.json
 
 # quality-gate scratch dir
 /.quality/

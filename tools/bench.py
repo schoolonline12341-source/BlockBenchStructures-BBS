@@ -14,11 +14,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
+import platform
 import statistics
 import sys
+import tempfile
 import time
 from pathlib import Path
+
+try:  # POSIX only — Windows has no `resource` module
+    import resource
+except ImportError:  # pragma: no cover - Windows
+    resource = None
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
@@ -39,8 +45,19 @@ BUDGETS = {
 }
 
 
-def _mem_mib() -> float:
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+def _mem_mib() -> float | None:
+    """Peak RSS in MiB, cross-platform.
+
+    Linux reports ru_maxrss in KiB; macOS reports bytes; Windows has no
+    `resource` module, so memory is reported as None (budget not enforced
+    there — time budgets still apply).
+    """
+    if resource is None:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if platform.system() == "Darwin":
+        return peak / (1024.0 ** 2)  # macOS: bytes
+    return peak / 1024.0  # Linux: KiB
 
 
 def _bench(fn, repeats: int = 3):
@@ -55,13 +72,17 @@ def _bench(fn, repeats: int = 3):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--out", default=str(REPO / "benchmarks" / "results.json"))
+    ap.add_argument("--out", default=str((REPO / "benchmarks" / "results.json").resolve()))
     ap.add_argument("--repeats", type=int, default=3)
     args = ap.parse_args()
 
     results = {}
-    work = REPO / "benchmarks" / "_work"
-    work.mkdir(parents=True, exist_ok=True)
+    # Proper temporary workspace: run inside a tempdir so safe_join confines
+    # all file IO there and nothing is left in the repo.
+    workdir = tempfile.TemporaryDirectory(prefix="bf-bench-")
+    work = Path(workdir.name)
+    prev_cwd = os.getcwd()
+    os.chdir(work)
 
     # 1. generation: default house
     t, g = _bench(lambda: generate("medieval-house", width=46, depth=38, stories=3, seed=42),
@@ -84,10 +105,10 @@ def main() -> int:
 
     # 4. import/export round-trip
     p = work / "bench.mcstructure"
-    mcstructure.dump(g, p, format_version=2, compression=1)
+    mcstructure.dump(g, str(p), format_version=2, compression=1)
 
     def _roundtrip():
-        g2 = mcstructure.load(p)
+        g2 = mcstructure.load(str(p))
         return mcstructure.dumps(g2, 2, 1)
     t, blob = _bench(_roundtrip, args.repeats)
     results["import_export_46x38_roundtrip"] = {"median_s": round(t, 4), "bytes": len(blob)}
@@ -96,11 +117,13 @@ def main() -> int:
     t, rep = _bench(lambda: score_build(g), args.repeats)
     results["score_full_46x38"] = {"median_s": round(t, 4), "score": rep["score"], "pass": rep["pass"]}
 
+    mem = _mem_mib()
     for k, v in results.items():
-        v["mem_mib"] = round(_mem_mib(), 1)
+        v["mem_mib"] = round(mem, 1) if mem is not None else None
         b = BUDGETS[k]
         v["budget"] = b
-        v["ok"] = v["median_s"] <= b["time_s"] and v["mem_mib"] <= b["mem_mib"]
+        mem_ok = mem is None or mem <= b["mem_mib"]  # unmeasured (Windows) -> not enforced
+        v["ok"] = v["median_s"] <= b["time_s"] and mem_ok
 
     out = {"tool": "bedrock_forge", "date": time.strftime("%Y-%m-%d"),
            "python": sys.version.split()[0], "results": results}
@@ -112,9 +135,12 @@ def main() -> int:
     else:
         print(f"{'benchmark':38s} {'median_s':>9s} {'budget_s':>8s} {'mem_MiB':>8s} {'budget_MiB':>10s}  ok")
         for k, v in results.items():
+            mem_s = f"{v['mem_mib']:.1f}" if v["mem_mib"] is not None else "n/a"
             print(f"{k:38s} {v['median_s']:9.4f} {v['budget']['time_s']:8.1f} "
-                  f"{v['mem_mib']:8.1f} {v['budget']['mem_mib']:10d}  {'OK' if v['ok'] else 'OVER'}")
+                  f"{mem_s:>8s} {v['budget']['mem_mib']:10d}  {'OK' if v['ok'] else 'OVER'}")
         print(f"results -> {args.out}")
+    os.chdir(prev_cwd)
+    workdir.cleanup()
     bad = [k for k, v in results.items() if not v["ok"]]
     return 1 if bad else 0
 

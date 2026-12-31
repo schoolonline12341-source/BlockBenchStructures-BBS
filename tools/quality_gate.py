@@ -25,6 +25,14 @@ def main() -> int:
         tsv.write_text(header, encoding="utf-8")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
                             capture_output=True, text=True, cwd=REPO).stdout.strip() or "unknown"
+    # Provenance guard: rows are stamped with HEAD, so the tree must be clean —
+    # otherwise the stamp could reference a commit that lacks the examples.
+    dirty = subprocess.run(["git", "status", "--porcelain"],
+                           capture_output=True, text=True, cwd=REPO).stdout.strip()
+    if dirty:
+        print("ERROR: working tree is dirty; commit first so results.tsv rows are "
+              f"stamped with a commit that actually contains the files:\n{dirty}")
+        return 2
     today = datetime.now(timezone.utc).date().isoformat()
     rc = 0
     for b in BUILDS:

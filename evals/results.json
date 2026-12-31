@@ -1,0 +1,76 @@
+{
+  "workdir": "/tmp/bf-evals-v53kkxp6",
+  "results": [
+    {
+      "id": "generate-house",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "inspect-and-check",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "render-preview",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "export-versions",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "batch-edit-dry-run-then-apply",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "rotate",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "validate-block-recovery",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "structured-error-recovery",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "unknown-tool-recovery",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "session-flow",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "editor-select-copy-paste",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "editor-layers-lock-recovery",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "editor-dry-run-and-rollback",
+      "ok": true,
+      "errors": []
+    },
+    {
+      "id": "structural-ops-region",
+      "ok": true,
+      "errors": []
+    }
+  ],
+  "failures": 0
+}
