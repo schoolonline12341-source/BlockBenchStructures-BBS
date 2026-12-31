@@ -1,0 +1,51 @@
+# One-shot maintainer helper (push this file to arena/*): captures the
+# clippy -D warnings report and pushes it. Delete after use.
+name: autofix (clippy report)
+
+on:
+  push:
+    branches: [arena/*]
+    paths: [.github/workflows/autofix.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  autofix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: capture clippy -D warnings report
+        run: |
+          cat > /tmp/clippy_report.py <<'PY'
+          import json, sys
+          lines = ["# clippy report (cargo clippy --all-targets -- -D warnings)", ""]
+          for l in sys.stdin:
+              try:
+                  m = json.loads(l)
+              except Exception:
+                  continue
+              if m.get("reason") == "compiler-message":
+                  msg = m["message"]
+                  if msg["level"] in ("error", "warning"):
+                      sp = msg.get("spans", [{}])[0]
+                      lines.append("- **%s** `%s` at %s:%s" % (msg["level"], msg["message"], sp.get("file_name", "?"), sp.get("line_start", "?")))
+                      for c in msg.get("children", []):
+                          for sp2 in c.get("spans", []):
+                              lines.append("    - %s (%s:%s)" % (c["message"], sp2.get("file_name", "?"), sp2.get("line_start", "?")))
+          open("CLIPPY-REPORT.md", "w").write("\n".join(lines) + "\n")
+          PY
+          cargo clippy --all-targets --message-format=json -- -D warnings 2>/dev/null | python3 /tmp/clippy_report.py || true
+          head -50 CLIPPY-REPORT.md
+      - name: commit + push
+        run: |
+          git config user.name "arena-autofix"
+          git config user.email "autofix@localhost"
+          git add -A
+          git commit -m "autofix: clippy -D warnings report" || echo "nothing to commit"
+          git push origin HEAD:${{ github.ref_name }}
