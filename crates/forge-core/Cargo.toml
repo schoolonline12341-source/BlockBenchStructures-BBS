@@ -1,0 +1,14 @@
+[package]
+name = "forge-core"
+version = "0.1.0"
+edition = "2021"
+description = "Bedrock Forge Rust core: LE NBT + .mcstructure v1/v2 codec, ZYX voxel grid, transforms. Std-only (system zlib via FFI); no crates.io dependencies so a fresh clone builds offline."
+license = "MIT"
+
+[lib]
+name = "forge_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "forge-core"
+path = "src/bin/forge_core.rs"

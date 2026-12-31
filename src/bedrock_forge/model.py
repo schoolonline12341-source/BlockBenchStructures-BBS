@@ -386,6 +386,13 @@ class VoxelGrid:
         """
         if kind == "identity":
             return self.clone()
+        # Rust core fast path (semantically identical — see tests/test_rust_core.py)
+        try:
+            from . import rust_core
+            if rust_core.available():
+                return rust_core.default_core().transform(self, kind)
+        except Exception:
+            pass  # fall back to the pure-Python implementation below
         sx, sy, sz = self.size
         if kind in ("rot90", "rot270", "transpose"):
             new_size = (sz, sy, sx)

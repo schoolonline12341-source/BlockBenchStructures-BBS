@@ -1,0 +1,6 @@
+[workspace]
+members = ["crates/forge-core"]
+resolver = "2"
+
+[profile.release]
+opt-level = 2

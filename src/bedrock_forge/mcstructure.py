@@ -115,7 +115,16 @@ def loads(data: bytes) -> VoxelGrid:
 
     Accepts v1 and v2, uncompressed and v2 ``compression=1``.
     Raises :class:`StructureError` on malformed input.
+
+    Uses the Rust core (``crates/forge-core``) when its binary is available;
+    otherwise falls back to the pure-Python codec below (identical bytes).
     """
+    from . import rust_core
+    if rust_core.available():
+        try:
+            return rust_core.default_core().loads(data)
+        except rust_core.RustCoreError as e:
+            raise StructureError(str(e)) from e
     try:
         root_tag = nbt.loads(data, endian="<")
     except nbt.NbtError as e:
@@ -285,7 +294,16 @@ def dumps(grid: VoxelGrid, format_version: int = 2, compression: int = 0,
 
     ``format_version``: 1 or 2 (2 recommended; 1 for older clients).
     ``compression``: 0 (plain) or 1 (v2 zlib the ``structure`` compound).
+
+    Uses the Rust core when available (byte-identical to the Python codec);
+    otherwise the pure-Python writer below runs.
     """
+    from . import rust_core
+    if rust_core.available():
+        try:
+            return rust_core.default_core().dumps_opts(grid, format_version, compression, include_secondary)
+        except rust_core.RustCoreError:
+            pass  # fall through to the Python writer
     _require(format_version in (1, 2), f"unsupported format_version {format_version}")
     _require(compression in (0, 1), f"unsupported compression {compression}")
     _require(not (format_version == 1 and compression == 1),

@@ -9,3 +9,6 @@ venv/
 dist/
 build/
 *.egg-info/
+
+# Rust build artifacts (binary is rebuilt by CI / cargo build --release)
+/target/

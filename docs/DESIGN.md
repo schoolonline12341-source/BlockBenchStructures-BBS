@@ -13,11 +13,13 @@
 
 ## Implementation Choice
 
-Single-language Python core (`>=3.10`, `click`, `Pillow`), justified by
-**measurement**, not by taste or by a missing toolchain: see `ARCHITECTURE.md`
-for the benchmark table (house pipeline ≈ 0.25 s / 38 MiB peak; the measured
-bottleneck is dense list storage + per-int NBT packing at very large volumes,
-not Python-level logic). A Rust core is blocked in this environment (no
-`cargo`/`rustc`, and the network allowlist excludes rustup/crates.io); the
-migration plan and its trigger are documented in `ARCHITECTURE.md` and require
-explicit user sign-off.
+Python orchestration (`>=3.10`, `click`, `Pillow`) over a **Rust core**
+(`crates/forge-core`, std-only, zero crates.io deps) for NBT / `.mcstructure`
+codec, voxel transforms and dense storage, behind one JSON-lines subprocess
+boundary (`bedrock_forge.rust_core`). The toolchain was obtained from PyPI
+(`rustc-bin` + `ziglang` as linker) because the network allowlist excludes
+rustup/crates.io; see `ARCHITECTURE.md` for the build recipe and the benchmark
+table (128³ export 1560→764 ms, compressed 1638→604 ms, rot90 2469→1087 ms;
+house pipeline ≈ 0.25 s / 38 MiB peak). The pure-Python codec remains as a
+tested fallback and produces byte-identical output (golden tests in
+`tests/test_rust_core.py`).

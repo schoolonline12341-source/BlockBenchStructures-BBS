@@ -180,7 +180,7 @@ def cmd_inspect(ctx: click.Context, path: str | None, layer: int | None, as_json
             "validation_errors": [e.to_dict() for e in errs],
         }
         _emit(True, "inspect", as_json, data=data)
-    except (FileNotFoundError, IndexError, mcstructure.StructureError, CatalogError) as e:
+    except (FileNotFoundError, IndexError, mcstructure.StructureError) as e:
         _emit(False, "inspect", as_json, error={"code": "inspect_failed", "message": str(e)})
         sys.exit(1)
 
