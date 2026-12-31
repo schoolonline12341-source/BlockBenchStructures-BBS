@@ -4,7 +4,7 @@
   "category": "devops",
   "description": "AI-native headless Minecraft Bedrock .mcstructure editor: deterministic generators, declarative recipes, atomic batch edits with undo/redo, structural checks, .schem import / .bbmodel export, isometric PNG rendering, and an MCP server.",
   "entry_point": "cli-anything-bedrock-forge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "homepage": "https://github.com/schoolonline12341-source/BlockBenchStructures-BBS",
   "install_cmd": "pip install bedrock-forge",
   "requires": "Python 3.11+; no Minecraft install or display required (headless). Unofficial; not affiliated with Mojang or Microsoft.",

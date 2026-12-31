@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bedrock-forge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Bedrock Forge: AI-native, headless Minecraft Bedrock 3D structure editor (.mcstructure)"
 readme = "README.md"
 license = { text = "MIT" }
