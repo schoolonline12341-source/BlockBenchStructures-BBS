@@ -56,8 +56,12 @@ jobs:
         run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "catalog or version"
       - name: pytest test_m5_worldgen_quality [connectors]
         run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "connector"
-      - name: pytest test_m5_worldgen_quality [scaffold/score/docs]
-        run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "scaffold or score or release_docs"
+      - name: pytest test_m5_worldgen_quality [scaffold]
+        run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "scaffold"
+      - name: pytest test_m5_worldgen_quality [score]
+        run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "score"
+      - name: pytest test_m5_worldgen_quality [release_docs]
+        run: python -m pytest tests/test_m5_worldgen_quality.py -q -k "release_docs"
 
       - name: pytest test_mcp_tools
         run: python -m pytest tests/test_mcp_tools.py -q
