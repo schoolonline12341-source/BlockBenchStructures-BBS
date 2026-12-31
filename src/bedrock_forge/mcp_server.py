@@ -188,6 +188,136 @@ TOOLS: list[dict[str, Any]] = [
             "required": [],
         },
     },
+    {
+        "name": "forge_select",
+        "description": "Write (session editor state): set/add a selection shape (box|sphere|cylinder|plane) or clear it.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "shape": {"type": "string", "enum": ["box", "sphere", "cylinder", "plane", "clear"]},
+                "min": {"type": "array", "items": {"type": "integer"}},
+                "max": {"type": "array", "items": {"type": "integer"}},
+                "center": {"type": "array", "items": {"type": "integer"}},
+                "radius": {"type": "number"},
+                "a0": {"type": "integer"},
+                "a1": {"type": "integer"},
+                "axis": {"type": "string", "enum": ["x", "y", "z"], "default": "y"},
+                "hollow": {"type": "boolean", "default": False},
+                "add": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["shape"],
+        },
+    },
+    {
+        "name": "forge_selection_info",
+        "description": "Read: current selection bounds, volume, filled count, block histogram.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"session": {"type": "string", "default": DEFAULT_SESSION}},
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_copy",
+        "description": "Write (session clipboard): copy the current selection (or min/max region) to the clipboard.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "min": {"type": "array", "items": {"type": "integer"}},
+                "max": {"type": "array", "items": {"type": "integer"}},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_cut",
+        "description": "Write: copy the selection to the clipboard and erase it from the grid.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "min": {"type": "array", "items": {"type": "integer"}},
+                "max": {"type": "array", "items": {"type": "integer"}},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_erase",
+        "description": "Write: erase the current selection from the grid (clipboard unchanged).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"session": {"type": "string", "default": DEFAULT_SESSION}},
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_paste",
+        "description": "Write: paste the clipboard at 'at' (absolute), 'offset' (from clipboard origin), or 'anchor' (selection min corner); 'resize' grows the grid instead of failing when out of bounds.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "at": {"type": "array", "items": {"type": "integer"}},
+                "offset": {"type": "array", "items": {"type": "integer"}},
+                "anchor": {"type": "boolean", "default": False},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_duplicate",
+        "description": "Write: duplicate the current selection at selection-min + offset.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "offset": {"type": "array", "items": {"type": "integer"}},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["offset"],
+        },
+    },
+    {
+        "name": "forge_move",
+        "description": "Write: move the current selection to 'at' (absolute) or by 'offset'.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "at": {"type": "array", "items": {"type": "integer"}},
+                "offset": {"type": "array", "items": {"type": "integer"}},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_clipboard_info",
+        "description": "Read: clipboard origin, size, cell count, entity count, block histogram.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"session": {"type": "string", "default": DEFAULT_SESSION}},
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_layers",
+        "description": "Write (session editor state): manage named layers — list, add, rename, select, toggle, lock, unlock, delete.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string",
+                           "enum": ["list", "add", "rename", "select", "toggle", "lock", "unlock", "delete"]},
+                "name": {"type": "string"},
+                "from": {"type": "string"},
+                "to": {"type": "string"},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["action"],
+        },
+    },
 ]
 
 
@@ -462,7 +592,132 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
                             default=sess.grid.compression, enum=(0, 1))
                 mcstructure.dump(sess.grid, out, format_version=fmt, compression=comp)
                 return {"saved": out, "size": list(sess.grid.size)}
+
+    # --- Phase 1 editor tools: one engine (Session.apply_batch), same ops as CLI ---
+    if name in {"forge_select", "forge_selection_info", "forge_copy", "forge_cut", "forge_erase",
+                "forge_paste", "forge_duplicate", "forge_move", "forge_clipboard_info", "forge_layers"}:
+        session = _str_arg(args, "session", required=False, default=DEFAULT_SESSION)
+        ops = _editor_ops(name, args)
+        with SessionStore(session, create_empty=True) as sess:
+            if ops is None:  # read-only info tool
+                if name == "forge_selection_info":
+                    return {"selection": sess.editor.selection.info(sess.grid)}
+                if name == "forge_clipboard_info":
+                    cb = sess.editor.clipboard
+                    return {"clipboard": cb.info() if cb else {"empty": True}}
+                if name == "forge_layers" and _str_arg(args, "action") == "list":
+                    return {"layers": sess.editor.layers.info()}
+                raise KeyError(f"Unknown tool {name!r}")
+            res = sess.apply_batch(ops)
+        return res
     raise KeyError(f"Unknown tool {name!r}")
+
+
+def _vec3_arg(args: dict[str, Any], key: str) -> list[int] | None:
+    v = args.get(key)
+    if v is None:
+        return None
+    if not (isinstance(v, list) and all(isinstance(c, int) and not isinstance(c, bool) for c in v)):
+        raise ToolArgError(f"'{key}' must be an array of integers", field=key)
+    return [int(c) for c in v]
+
+
+def _editor_ops(name: str, args: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Translate MCP editor tool arguments into the shared batch op schema."""
+    if name == "forge_select":
+        shape = _str_arg(args, "shape")
+        add = bool(args.get("add", False))
+        if shape == "clear":
+            return [{"op": "select-clear"}]
+        if shape == "box":
+            mn, mx = _vec3_arg(args, "min"), _vec3_arg(args, "max")
+            if mn is None or len(mn) != 3 or mx is None or len(mx) != 3:
+                raise ToolArgError("box needs min and max as [x,y,z]", field="min/max")
+            return [{"op": "select-box", "min": mn, "max": mx, "add": add}]
+        if shape == "sphere":
+            c, r = _vec3_arg(args, "center"), args.get("radius")
+            if c is None or len(c) != 3 or not isinstance(r, (int, float)) or isinstance(r, bool) or r <= 0:
+                raise ToolArgError("sphere needs center [x,y,z] and radius > 0", field="center/radius")
+            return [{"op": "select-sphere", "center": c, "radius": r,
+                     "hollow": bool(args.get("hollow", False)), "add": add}]
+        if shape == "cylinder":
+            c = _vec3_arg(args, "center")
+            a0, a1, r = args.get("a0"), args.get("a1"), args.get("radius")
+            if c is None or len(c) != 2 or not all(isinstance(v, int) and not isinstance(v, bool) for v in (a0, a1)) \
+                    or not isinstance(r, (int, float)) or isinstance(r, bool) or r <= 0:
+                raise ToolArgError("cylinder needs center [c0,c1], a0, a1, radius > 0", field="center/a0/a1/radius")
+            return [{"op": "select-cylinder", "center": c, "a0": a0, "a1": a1, "radius": r,
+                     "axis": _arg(args, "axis", (str,), required=False, default="y", enum=("x", "y", "z")),
+                     "add": add}]
+        if shape == "plane":
+            mn, mx = _vec3_arg(args, "min"), _vec3_arg(args, "max")
+            if mn is None or len(mn) != 3 or mx is None or len(mx) != 3:
+                raise ToolArgError("plane needs min and max as [x,y,z]", field="min/max")
+            return [{"op": "select-plane", "min": mn, "max": mx,
+                     "axis": _arg(args, "axis", (str,), required=True, enum=("x", "y", "z")), "add": add}]
+        raise ToolArgError(f"unknown shape {shape!r}", field="shape")
+    if name in ("forge_copy", "forge_cut"):
+        op = {"op": "clipboard-copy" if name == "forge_copy" else "clipboard-cut"}
+        mn, mx = _vec3_arg(args, "min"), _vec3_arg(args, "max")
+        if mn is not None and mx is not None and len(mn) == 3 and len(mx) == 3:
+            op["min"], op["max"] = mn, mx
+        return [op]
+    if name == "forge_erase":
+        return [{"op": "erase-selection"}]
+    if name == "forge_paste":
+        op: dict[str, Any] = {"op": "paste", "resize": bool(args.get("resize", False))}
+        at, off = _vec3_arg(args, "at"), _vec3_arg(args, "offset")
+        modes = sum(1 for m in (at, off, bool(args.get("anchor"))) if m)
+        if modes != 1:
+            raise ToolArgError("paste needs exactly one of 'at', 'offset', 'anchor'", field="at/offset/anchor")
+        if at is not None:
+            if len(at) != 3:
+                raise ToolArgError("'at' must be [x,y,z]", field="at")
+            op["at"] = at
+        if off is not None:
+            if len(off) != 3:
+                raise ToolArgError("'offset' must be [dx,dy,dz]", field="offset")
+            op["offset"] = off
+        if args.get("anchor"):
+            op["anchor"] = True
+        return [op]
+    if name == "forge_duplicate":
+        off = _vec3_arg(args, "offset")
+        if off is None or len(off) != 3:
+            raise ToolArgError("duplicate needs offset [dx,dy,dz]", field="offset")
+        return [{"op": "duplicate", "offset": off}]
+    if name == "forge_move":
+        op = {"op": "move-selection"}
+        at, off = _vec3_arg(args, "at"), _vec3_arg(args, "offset")
+        if (at is None) == (off is None):
+            raise ToolArgError("move needs exactly one of 'at', 'offset'", field="at/offset")
+        if at is not None:
+            if len(at) != 3:
+                raise ToolArgError("'at' must be [x,y,z]", field="at")
+            op["at"] = at
+        else:
+            if len(off) != 3:
+                raise ToolArgError("'offset' must be [dx,dy,dz]", field="offset")
+            op["offset"] = off
+        return [op]
+    if name == "forge_layers":
+        action = _str_arg(args, "action")
+        if action == "list":
+            return None
+        if action == "add":
+            return [{"op": "layers-add", "name": _str_arg(args, "name")}]
+        if action == "rename":
+            return [{"op": "layers-rename", "from": _str_arg(args, "from"), "to": _str_arg(args, "to")}]
+        if action == "select":
+            return [{"op": "layers-select", "name": _str_arg(args, "name")}]
+        if action == "toggle":
+            return [{"op": "layers-toggle", "name": _str_arg(args, "name")}]
+        if action in ("lock", "unlock"):
+            return [{"op": "layers-lock", "name": _str_arg(args, "name"), "locked": action == "lock"}]
+        if action == "delete":
+            return [{"op": "layers-delete", "name": _str_arg(args, "name")}]
+        raise ToolArgError(f"unknown layers action {action!r}", field="action")
+    return None
 
 
 def serve_stdio() -> None:

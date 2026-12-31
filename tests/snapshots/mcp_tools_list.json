@@ -311,5 +311,289 @@
       "type": "object"
     },
     "name": "forge_session"
+  },
+  {
+    "description": "Write (session editor state): set/add a selection shape (box|sphere|cylinder|plane) or clear it.",
+    "inputSchema": {
+      "properties": {
+        "a0": {
+          "type": "integer"
+        },
+        "a1": {
+          "type": "integer"
+        },
+        "add": {
+          "default": false,
+          "type": "boolean"
+        },
+        "axis": {
+          "default": "y",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "string"
+        },
+        "center": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "hollow": {
+          "default": false,
+          "type": "boolean"
+        },
+        "max": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere",
+            "cylinder",
+            "plane",
+            "clear"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "type": "object"
+    },
+    "name": "forge_select"
+  },
+  {
+    "description": "Read: current selection bounds, volume, filled count, block histogram.",
+    "inputSchema": {
+      "properties": {
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_selection_info"
+  },
+  {
+    "description": "Write (session clipboard): copy the current selection (or min/max region) to the clipboard.",
+    "inputSchema": {
+      "properties": {
+        "max": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_copy"
+  },
+  {
+    "description": "Write: copy the selection to the clipboard and erase it from the grid.",
+    "inputSchema": {
+      "properties": {
+        "max": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_cut"
+  },
+  {
+    "description": "Write: erase the current selection from the grid (clipboard unchanged).",
+    "inputSchema": {
+      "properties": {
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_erase"
+  },
+  {
+    "description": "Write: paste the clipboard at 'at' (absolute), 'offset' (from clipboard origin), or 'anchor' (selection min corner); 'resize' grows the grid instead of failing when out of bounds.",
+    "inputSchema": {
+      "properties": {
+        "anchor": {
+          "default": false,
+          "type": "boolean"
+        },
+        "at": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "offset": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_paste"
+  },
+  {
+    "description": "Write: duplicate the current selection at selection-min + offset.",
+    "inputSchema": {
+      "properties": {
+        "offset": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "offset"
+      ],
+      "type": "object"
+    },
+    "name": "forge_duplicate"
+  },
+  {
+    "description": "Write: move the current selection to 'at' (absolute) or by 'offset'.",
+    "inputSchema": {
+      "properties": {
+        "at": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "offset": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_move"
+  },
+  {
+    "description": "Read: clipboard origin, size, cell count, entity count, block histogram.",
+    "inputSchema": {
+      "properties": {
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_clipboard_info"
+  },
+  {
+    "description": "Write (session editor state): manage named layers \u2014 list, add, rename, select, toggle, lock, unlock, delete.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "enum": [
+            "list",
+            "add",
+            "rename",
+            "select",
+            "toggle",
+            "lock",
+            "unlock",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "forge_layers"
   }
 ]

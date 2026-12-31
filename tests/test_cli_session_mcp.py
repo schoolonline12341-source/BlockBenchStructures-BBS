@@ -94,11 +94,14 @@ def test_session_undo_redo_and_atomic_batch_50_ops(tmp_path: Path, monkeypatch: 
 def test_mcp_tools_list_and_hash():
     resp = handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     tools = resp["result"]["tools"]
-    assert len(tools) == 12  # M3: curated 8-12 tool surface; M5 adds forge_connectors + forge_score
+    assert len(tools) == 22  # M3: 8-12 curated; M5: +connectors/score; Phase 1: +10 editor tools
     names = {t["name"] for t in tools}
     assert names == {"forge_new", "forge_inspect", "forge_check", "forge_validate_block",
                      "forge_render", "forge_export", "forge_import", "forge_transform",
-                     "forge_batch", "forge_session", "forge_connectors", "forge_score"}
+                     "forge_batch", "forge_session", "forge_connectors", "forge_score",
+                     "forge_select", "forge_selection_info", "forge_copy", "forge_cut",
+                     "forge_erase", "forge_paste", "forge_duplicate", "forge_move",
+                     "forge_clipboard_info", "forge_layers"}
     # every tool description states its side effect (read vs write)
     for t in tools:
         assert t["description"].startswith(("Read", "Write")), t["name"]

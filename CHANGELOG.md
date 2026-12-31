@@ -27,6 +27,29 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phase 1: selections, clipboard, layers (2026-12-31)
+
+- New `bedrock_forge.editor` engine: selection shapes (box/sphere/cylinder/
+  plane, disjoint unions, dedup, grid-clamped), JSON-persisted clipboard
+  (palette entries + states + raw NBT, structure void, secondary layer,
+  block-position/connector data, entities), and named layers with
+  visible/locked flags. One engine behind CLI, REPL, batch ops, and MCP.
+- CLI: `select box|sphere|cylinder|plane|clear`, `selection info`, `copy`,
+  `cut`, `erase`, `paste --at|--offset|--anchor [--resize]`, `duplicate`,
+  `move`, `clipboard info`, `layers list|add|rename|select|toggle|lock|unlock|delete`.
+- Batch ops: `select-*`, `clipboard-copy/cut`, `erase-selection`, `paste`,
+  `duplicate`, `move-selection`, `layers-*` (docs/batch-schema.md).
+- MCP: +10 tools (`forge_select`, `forge_selection_info`, `forge_copy`,
+  `forge_cut`, `forge_erase`, `forge_paste`, `forge_duplicate`, `forge_move`,
+  `forge_clipboard_info`, `forge_layers`) — tools/list now 22 tools; contract
+  hash + snapshots regenerated deliberately in the same commit.
+- Locked active layer rejects grid mutations with structured `layer_locked`;
+  paste out of bounds is `out_of_bounds` unless `resize: true` (grows grid,
+  max 512/axis, content preserved). Selection/clipboard/layers persist in the
+  session sidecar (v2) and join undo/redo history.
+- Tests: `tests/test_editor_phase1.py` (16 tests: acceptance list incl. CLI
+  subprocess E2E and MCP/CLI equivalence). Full suite 170 passed.
+
 ### Phase 2 quality loop (2026-12-31)
 
 - Bounded keep-or-revert loop executed: 18 cottage experiments (budget 20),

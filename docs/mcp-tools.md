@@ -1,6 +1,6 @@
 # MCP tools
 
-Bedrock Forge exposes a curated **10-tool** MCP surface over stdio JSON-RPC
+Bedrock Forge exposes a curated **22-tool** MCP surface (12 core + 10 editor tools, Phase 1) over stdio JSON-RPC
 (protocol pinned to MCP SDK v1.x wire format, `protocolVersion: "2024-11-05"`).
 Run the server with:
 
@@ -33,6 +33,16 @@ same commit.
 | `forge_transform` | **write** | Rotate/mirror a file, rotating directional block states. Args: `path` (required), `kind` (`rot90`…`identity`, default `rot90`), `out` (default: overwrite). |
 | `forge_batch` | **write** | Atomic JSON batch of edit ops; all-or-nothing with rollback. Args: `ops` (array, required), `input`, `out`, `dry_run` (default false). See `docs/batch-schema.md`. |
 | `forge_session` | read/write | Session `action` (`status`/`undo`/`redo`/`save`) on the session file. Args: `action`, `session`, `out`, `format_version`, `compression`. |
+| `forge_select` | **write** | Set/add a selection shape or clear it. Args: `shape` (`box`/`sphere`/`cylinder`/`plane`/`clear`, required), `min`, `max`, `center`, `radius`, `a0`, `a1`, `axis`, `hollow`, `add`, `session`. |
+| `forge_selection_info` | read | Selection bounds, volume, filled count, block histogram. Args: `session`. |
+| `forge_copy` | **write** | Copy selection (or `min`/`max` region) to the clipboard. Args: `min`, `max`, `session`. |
+| `forge_cut` | **write** | Copy selection to clipboard and erase it. Args: `min`, `max`, `session`. |
+| `forge_erase` | **write** | Erase the current selection. Args: `session`. |
+| `forge_paste` | **write** | Paste clipboard; exactly one of `at` / `offset` / `anchor`; `resize` grows the grid instead of failing out of bounds. Args: `at`, `offset`, `anchor`, `resize`, `session`. |
+| `forge_duplicate` | **write** | Duplicate selection at selection-min + `offset`. Args: `offset` (required), `session`. |
+| `forge_move` | **write** | Move selection to `at` or by `offset`. Args: `at`, `offset`, `session`. |
+| `forge_clipboard_info` | read | Clipboard origin, size, cell/entity counts, block histogram. Args: `session`. |
+| `forge_layers` | **write** | Manage layers. Args: `action` (`list`/`add`/`rename`/`select`/`toggle`/`lock`/`unlock`/`delete`, required), `name`, `from`, `to`, `session`. |
 
 ## Error contract
 

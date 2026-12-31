@@ -12,12 +12,21 @@ import base64
 import json
 import os
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
 from . import mcstructure, primitives
 from .build import fill_box, replace_region, set_cell
 from .catalog import CatalogError, load_catalog, validate_block
+from .editor import (
+    Clipboard,
+    EditorError,
+    EditorState,
+    Selection,
+    Shape,
+    grow_grid,
+)
 from .io_utils import atomic_write_bytes, safe_join
 from .model import VoxelGrid
 
@@ -157,7 +166,51 @@ _OP_SCHEMA: dict[str, dict] = {
                   "optional": {"mask": _is_mask}},
     "resize": {"required": {"size": _is_vec3},
                "optional": {"fill": lambda v: _is_int(v)}},
+    # --- Phase 1 editor ops: selections, clipboard, layers -----------------
+    # These do not touch the grid palette/cells except where noted; grid-mutating
+    # ops are rejected with layer_locked while the active layer is locked.
+    "select-box": {"required": {"min": _is_vec3, "max": _is_vec3},
+                   "optional": {"add": lambda v: isinstance(v, bool)}},
+    "select-sphere": {"required": {"center": _is_vec3,
+                                   "radius": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0},
+                      "optional": {"hollow": lambda v: isinstance(v, bool),
+                                   "add": lambda v: isinstance(v, bool)}},
+    "select-cylinder": {"required": {"center": lambda v: isinstance(v, list) and len(v) == 2 and all(_is_int(c) for c in v),
+                                    "a0": _is_int, "a1": _is_int,
+                                    "radius": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0},
+                        "optional": {"axis": lambda v: v in ("x", "y", "z"),
+                                     "add": lambda v: isinstance(v, bool)}},
+    "select-plane": {"required": {"min": _is_vec3, "max": _is_vec3, "axis": lambda v: v in ("x", "y", "z")},
+                     "optional": {"add": lambda v: isinstance(v, bool)}},
+    "select-clear": {"required": {}, "optional": {}},
+    "clipboard-copy": {"required": {},
+                       "optional": {"min": _is_vec3, "max": _is_vec3}},
+    "clipboard-cut": {"required": {}, "optional": {"min": _is_vec3, "max": _is_vec3}},
+    "erase-selection": {"required": {}, "optional": {}},
+    "paste": {"required": {},
+              "optional": {"at": _is_vec3, "offset": _is_vec3, "anchor": lambda v: isinstance(v, bool),
+                           "resize": lambda v: isinstance(v, bool)}},
+    "duplicate": {"required": {"offset": _is_vec3}, "optional": {}},
+    "move-selection": {"required": {},
+                       "optional": {"at": _is_vec3, "offset": _is_vec3}},
+    "layers-add": {"required": {"name": lambda v: isinstance(v, str)}, "optional": {}},
+    "layers-rename": {"required": {"from": lambda v: isinstance(v, str), "to": lambda v: isinstance(v, str)},
+                      "optional": {}},
+    "layers-select": {"required": {"name": lambda v: isinstance(v, str)}, "optional": {}},
+    "layers-toggle": {"required": {"name": lambda v: isinstance(v, str)}, "optional": {}},
+    "layers-lock": {"required": {"name": lambda v: isinstance(v, str)},
+                    "optional": {"locked": lambda v: isinstance(v, bool)}},
+    "layers-delete": {"required": {"name": lambda v: isinstance(v, str)}, "optional": {}},
 }
+
+# Ops that mutate grid cells (rejected with layer_locked when the active
+# layer is locked). Everything else in _OP_SCHEMA except the editor ops below.
+_EDITOR_ONLY_OPS = {
+    "select-box", "select-sphere", "select-cylinder", "select-plane", "select-clear",
+    "clipboard-copy", "layers-add", "layers-rename", "layers-select",
+    "layers-toggle", "layers-lock", "layers-delete",
+}
+_GRID_MUTATING_EDITOR_OPS = {"clipboard-cut", "erase-selection", "paste", "duplicate", "move-selection"}
 
 
 def validate_op(op: object, op_index: int) -> str:
@@ -203,12 +256,19 @@ class Session:
     redo_stack: list[VoxelGrid] = field(default_factory=list)
     max_undo: int = 50
     auto_save: bool = False
+    # Phase 1: editor state (selection/clipboard/layers) participates in history
+    editor: EditorState = field(default_factory=EditorState)
+    editor_undo: list[EditorState] = field(default_factory=list)
+    editor_redo: list[EditorState] = field(default_factory=list)
 
     def snapshot(self) -> None:
         self.undo_stack.append(self.grid.clone())
+        self.editor_undo.append(self.editor.clone())
         if len(self.undo_stack) > self.max_undo:
             self.undo_stack.pop(0)
+            self.editor_undo.pop(0)
         self.redo_stack.clear()
+        self.editor_redo.clear()
 
     def _maybe_autosave(self) -> None:
         if self.auto_save and self.path is not None:
@@ -220,7 +280,9 @@ class Session:
         if not self.undo_stack:
             return False
         self.redo_stack.append(self.grid.clone())
+        self.editor_redo.append(self.editor.clone())
         self.grid = self.undo_stack.pop()
+        self.editor = self.editor_undo.pop() if self.editor_undo else EditorState()
         self._maybe_autosave()
         return True
 
@@ -228,7 +290,9 @@ class Session:
         if not self.redo_stack:
             return False
         self.undo_stack.append(self.grid.clone())
+        self.editor_undo.append(self.editor.clone())
         self.grid = self.redo_stack.pop()
+        self.editor = self.editor_redo.pop() if self.editor_redo else EditorState()
         self._maybe_autosave()
         return True
 
@@ -249,12 +313,22 @@ class Session:
 
         catalog = load_catalog(self.bedrock_version)
         work = self.grid.clone()
+        editor_work = self.editor.clone()
         applied = 0
 
         # Phase 2: execute on the clone; any failure rolls back (work is discarded).
         try:
             for idx, op in enumerate(ops):
                 kind = kinds[idx]
+
+                # Layer lock: grid-mutating ops are rejected while the active
+                # layer is locked (structured error, session unchanged).
+                if kind not in _EDITOR_ONLY_OPS and editor_work.layers.active_locked():
+                    raise BatchError(
+                        "layer_locked",
+                        f"active layer {editor_work.layers.active!r} is locked; "
+                        "unlock it (layers-lock) or switch layers (layers-select) before mutating",
+                        op_index=idx, extra={"layer": editor_work.layers.active})
 
                 if kind == "set":
                     x, y, z = op["x"], op["y"], op["z"]
@@ -422,14 +496,131 @@ class Session:
                         if primitives.mask_matches(work, x, y, z, op.get("mask")):
                             set_cell(work, x, y, z, blk, states)
                     applied += 1
+
+                # --- Phase 1 editor ops -------------------------------------
+                elif kind == "select-box":
+                    shape = Shape.from_dict({"kind": "box", "min": op["min"], "max": op["max"]})
+                    editor_work.selection.add(shape, bool(op.get("add", False)))
+                    applied += 1
+
+                elif kind == "select-sphere":
+                    shape = Shape.from_dict({"kind": "sphere", "center": op["center"],
+                                            "radius": op["radius"], "hollow": bool(op.get("hollow", False))})
+                    editor_work.selection.add(shape, bool(op.get("add", False)))
+                    applied += 1
+
+                elif kind == "select-cylinder":
+                    shape = Shape.from_dict({"kind": "cylinder", "center": op["center"],
+                                            "a0": op["a0"], "a1": op["a1"], "radius": op["radius"],
+                                            "axis": op.get("axis", "y")})
+                    editor_work.selection.add(shape, bool(op.get("add", False)))
+                    applied += 1
+
+                elif kind == "select-plane":
+                    shape = Shape.from_dict({"kind": "plane", "min": op["min"], "max": op["max"],
+                                            "axis": op["axis"]})
+                    editor_work.selection.add(shape, bool(op.get("add", False)))
+                    applied += 1
+
+                elif kind == "select-clear":
+                    editor_work.selection.clear()
+                    applied += 1
+
+                elif kind in ("clipboard-copy", "clipboard-cut"):
+                    if "min" in op and "max" in op:
+                        lo, hi = (lambda a, b: (tuple(min(x, y) for x, y in zip(a, b)),
+                                                tuple(max(x, y) for x, y in zip(a, b))))(op["min"], op["max"])
+                        cells = [(x, y, z)
+                                 for x in range(max(0, lo[0]), min(work.size[0], hi[0] + 1))
+                                 for y in range(max(0, lo[1]), min(work.size[1], hi[1] + 1))
+                                 for z in range(max(0, lo[2]), min(work.size[2], hi[2] + 1))]
+                    else:
+                        cells = editor_work.selection.cells(work)
+                    if not cells:
+                        raise BatchError("empty_selection",
+                                         "nothing selected; use select-box/sphere/cylinder/plane or min/max",
+                                         op_index=idx)
+                    editor_work.clipboard = Clipboard.capture(work, cells)
+                    if kind == "clipboard-cut":
+                        _erase_cells(work, cells)
+                    applied += 1
+
+                elif kind == "erase-selection":
+                    cells = editor_work.selection.cells(work)
+                    if not cells:
+                        raise BatchError("empty_selection", "nothing selected to erase", op_index=idx)
+                    _erase_cells(work, cells)
+                    applied += 1
+
+                elif kind == "paste":
+                    if editor_work.clipboard is None or editor_work.clipboard.is_empty:
+                        raise BatchError("empty_clipboard", "clipboard is empty; copy something first",
+                                         op_index=idx)
+                    at = _paste_placement(op, editor_work, work, idx)
+                    res = editor_work.clipboard.paste(work, tuple(at),
+                                                     resize=bool(op.get("resize", False)))
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "duplicate":
+                    cells = editor_work.selection.cells(work)
+                    if not cells:
+                        raise BatchError("empty_selection", "nothing selected to duplicate", op_index=idx)
+                    editor_work.clipboard = Clipboard.capture(work, cells)
+                    b = editor_work.selection.bounds(work)
+                    at = (b[0][0] + op["offset"][0], b[0][1] + op["offset"][1], b[0][2] + op["offset"][2])
+                    res = editor_work.clipboard.paste(work, at, resize=False)
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "move-selection":
+                    cells = editor_work.selection.cells(work)
+                    if not cells:
+                        raise BatchError("empty_selection", "nothing selected to move", op_index=idx)
+                    editor_work.clipboard = Clipboard.capture(work, cells)
+                    _erase_cells(work, cells)
+                    b = editor_work.selection.bounds(work)
+                    if "at" in op:
+                        at = tuple(op["at"])
+                    elif "offset" in op:
+                        at = (b[0][0] + op["offset"][0], b[0][1] + op["offset"][1], b[0][2] + op["offset"][2])
+                    else:
+                        raise BatchError("missing_field",
+                                         "move-selection needs one of 'at' or 'offset'", op_index=idx,
+                                         extra={"field": "at/offset", "expected": "present"})
+                    res = editor_work.clipboard.paste(work, at, resize=False)
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "layers-add":
+                    editor_work.layers.add(op["name"])
+                    applied += 1
+                elif kind == "layers-rename":
+                    editor_work.layers.rename(op["from"], op["to"])
+                    applied += 1
+                elif kind == "layers-select":
+                    editor_work.layers.select(op["name"])
+                    applied += 1
+                elif kind == "layers-toggle":
+                    editor_work.layers.toggle(op["name"])
+                    applied += 1
+                elif kind == "layers-lock":
+                    editor_work.layers.set_locked(op["name"], bool(op.get("locked", True)))
+                    applied += 1
+                elif kind == "layers-delete":
+                    editor_work.layers.delete(op["name"])
+                    applied += 1
         except BatchError:
             raise
+        except EditorError as e:
+            raise BatchError(e.code, e.message, op_index=idx, extra=e.extra) from e
         except (KeyError, ValueError, IndexError, TypeError) as e:
             raise BatchError("op_failed", f"op failed: {e}", op_index=idx) from e
 
         if not dry_run:
             self.snapshot()
             self.grid = work
+            self.editor = editor_work
             self._maybe_autosave()
 
         return {
@@ -437,7 +628,42 @@ class Session:
             "dry_run": dry_run,
             "size": list(work.size),
             "palette_count": len(work.palette),
+            "active_layer": editor_work.layers.active,
+            "selection": editor_work.selection.info(work),
+            "clipboard": editor_work.clipboard.info() if editor_work.clipboard else None,
         }
+
+
+def _erase_cells(grid: VoxelGrid, cells: list[tuple[int, int, int]]) -> int:
+    """Erase cells on both layers and drop their block-position data."""
+    n = 0
+    for x, y, z in cells:
+        if not grid.in_bounds(x, y, z):
+            continue
+        i = grid.index(x, y, z)
+        grid.primary[i] = -1
+        grid.secondary[i] = -1
+        grid.block_position_data.pop(i, None)
+        n += 1
+    return n
+
+
+def _paste_placement(op: dict, editor: EditorState, grid: VoxelGrid, idx: int) -> tuple[int, int, int]:
+    """Resolve paste placement: at | offset | anchor (selection min corner)."""
+    if "at" in op:
+        return tuple(op["at"])  # type: ignore[return-value]
+    if "offset" in op:
+        cb = editor.clipboard
+        assert cb is not None
+        return (cb.origin[0] + op["offset"][0], cb.origin[1] + op["offset"][1],
+                cb.origin[2] + op["offset"][2])
+    if op.get("anchor"):
+        b = editor.selection.bounds(grid)
+        if b is None:
+            raise BatchError("empty_selection", "anchor paste needs a non-empty selection", op_index=idx)
+        return b[0]
+    raise BatchError("missing_field", "paste needs one of 'at', 'offset' or 'anchor'",
+                     op_index=idx, extra={"field": "at/offset/anchor", "expected": "present"})
 
 
 # ---------------------------------------------------------------------------
@@ -527,13 +753,21 @@ def save_session_state(sess: Session, path: str | os.PathLike) -> None:
     data = mcstructure.dumps(sess.grid, format_version=sess.grid.format_version,
                              compression=sess.grid.compression)
     _awb(p, data)
+    def _entry(g: VoxelGrid, e: EditorState) -> dict:
+        return {
+            "grid": base64.b64encode(mcstructure.dumps(g, 2, 0)).decode("ascii"),
+            "editor": e.to_dict(),
+        }
+
+    undo_entries = [_entry(g, e) for g, e in zip_longest(sess.undo_stack, sess.editor_undo)]
+    redo_entries = [_entry(g, e) for g, e in zip_longest(sess.redo_stack, sess.editor_redo)]
     side = {
+        "v": 2,
         "bedrock_version": sess.bedrock_version,
-        "undo": [base64.b64encode(mcstructure.dumps(g, 2, 0)).decode("ascii")
-                 for g in sess.undo_stack],
-        "redo": [base64.b64encode(mcstructure.dumps(g, 2, 0)).decode("ascii")
-                 for g in sess.redo_stack],
+        "undo": undo_entries,
+        "redo": redo_entries,
         "max_undo": sess.max_undo,
+        "editor": sess.editor.to_dict(),
     }
     _awt(_sidecar_path(p), json.dumps(side))
 
@@ -550,12 +784,35 @@ def load_session_state(path: str | os.PathLike, bedrock_version: str = "1.26.70"
     if side.exists():
         try:
             meta = json.loads(side.read_text(encoding="utf-8"))
-            sess.undo_stack = [mcstructure.loads(base64.b64decode(x)) for x in meta.get("undo", [])]
-            sess.redo_stack = [mcstructure.loads(base64.b64decode(x)) for x in meta.get("redo", [])]
+            undo, undo_ed = [], []
+            for x in meta.get("undo", []):
+                # v2 entries are {"grid": b64, "editor": {...}}; legacy entries are plain b64 strings
+                if isinstance(x, dict):
+                    undo.append(mcstructure.loads(base64.b64decode(x["grid"])))
+                    undo_ed.append(EditorState.from_dict(x.get("editor")))
+                else:
+                    undo.append(mcstructure.loads(base64.b64decode(x)))
+                    undo_ed.append(EditorState())
+            redo, redo_ed = [], []
+            for x in meta.get("redo", []):
+                if isinstance(x, dict):
+                    redo.append(mcstructure.loads(base64.b64decode(x["grid"])))
+                    redo_ed.append(EditorState.from_dict(x.get("editor")))
+                else:
+                    redo.append(mcstructure.loads(base64.b64decode(x)))
+                    redo_ed.append(EditorState())
+            sess.undo_stack = undo
+            sess.editor_undo = undo_ed
+            sess.redo_stack = redo
+            sess.editor_redo = redo_ed
             sess.max_undo = int(meta.get("max_undo", 50))
+            if meta.get("editor") is not None:
+                sess.editor = EditorState.from_dict(meta["editor"])
         except Exception:
             sess.undo_stack = []
             sess.redo_stack = []
+            sess.editor_undo = []
+            sess.editor_redo = []
     return sess
 
 
@@ -594,12 +851,14 @@ class SessionStore:
 
     def _orig_snapshot(self) -> None:
         self._orig = mcstructure.dumps(self.sess.grid, 2, 0)
+        self._orig_editor = json.dumps(self.sess.editor.to_dict(), sort_keys=True)
 
     def __exit__(self, exc_type, exc, tb) -> None:
         try:
             if exc_type is None and self.sess is not None:
                 now = mcstructure.dumps(self.sess.grid, 2, 0)
-                if self._dirty or now != self._orig:
+                now_editor = json.dumps(self.sess.editor.to_dict(), sort_keys=True)
+                if self._dirty or now != self._orig or now_editor != self._orig_editor:
                     save_session_state(self.sess, self.path)
         finally:
             if self._lock is not None:

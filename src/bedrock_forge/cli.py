@@ -1159,6 +1159,307 @@ def cmd_score(ctx: click.Context, path: str | None, as_json: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Phase 1 editor surface: selections, clipboard, layers (all via the ONE batch
+# executor — identical semantics in one-shot CLI, REPL, batch files, MCP).
+# ---------------------------------------------------------------------------
+
+@main.group("select")
+def select_grp() -> None:
+    """Manage the current selection (box/sphere/cylinder/plane/clear)."""
+
+
+def _add_opt(f):
+    return click.option("--add", is_flag=True, help="Add to the existing selection instead of replacing it.")(f)
+
+
+@select_grp.command("box")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@_add_opt
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def select_box(ctx, min, max, add, as_json):
+    """Select an inclusive box: ``select box --min X Y Z --max X Y Z``."""
+    _run_ops(ctx, "select box", [{"op": "select-box", "min": list(min), "max": list(max), "add": add}], as_json)
+
+
+@select_grp.command("sphere")
+@click.option("--center", nargs=3, type=int, required=True)
+@click.option("--radius", type=float, required=True)
+@click.option("--hollow", is_flag=True)
+@_add_opt
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def select_sphere(ctx, center, radius, hollow, add, as_json):
+    """Select a sphere: ``select sphere --center X Y Z --radius R``."""
+    _run_ops(ctx, "select sphere", [{"op": "select-sphere", "center": list(center),
+                                     "radius": radius, "hollow": hollow, "add": add}], as_json)
+
+
+@select_grp.command("cylinder")
+@click.option("--center", nargs=2, type=int, required=True, help="Cross-section center C0 C1.")
+@click.option("--a0", "a0", type=int, required=True, help="Extent start along --axis.")
+@click.option("--a1", "a1", type=int, required=True, help="Extent end along --axis (inclusive).")
+@click.option("--radius", type=float, required=True)
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), default="y", show_default=True)
+@_add_opt
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def select_cylinder(ctx, center, a0, a1, radius, axis, add, as_json):
+    """Select a cylinder: ``select cylinder --center X Z --a0 Y0 --a1 Y1 --radius R``."""
+    _run_ops(ctx, "select cylinder", [{"op": "select-cylinder", "center": list(center), "a0": a0,
+                                       "a1": a1, "radius": radius, "axis": axis, "add": add}], as_json)
+
+
+@select_grp.command("plane")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), required=True)
+@_add_opt
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def select_plane(ctx, min, max, axis, add, as_json):
+    """Select a one-cell-thick plane: ``select plane --min X Y Z --max X Y Z --axis y``."""
+    _run_ops(ctx, "select plane", [{"op": "select-plane", "min": list(min), "max": list(max),
+                                   "axis": axis, "add": add}], as_json)
+
+
+@select_grp.command("clear")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def select_clear(ctx, as_json):
+    """Clear the current selection."""
+    _run_ops(ctx, "select clear", [{"op": "select-clear"}], as_json)
+
+
+@main.group("selection")
+def selection_grp() -> None:
+    """Inspect the current selection."""
+
+
+@selection_grp.command("info")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def selection_info(ctx, as_json):
+    """Selection bounds, volume, filled count, and block histogram."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            data = {"selection": sess.editor.selection.info(sess.grid)}
+        _emit(True, "selection info", as_json, data=data,
+              text=json.dumps(data["selection"], indent=2))
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "selection info", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "no_session", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("copy")
+@click.option("--min", "mn", nargs=3, type=int, default=None, help="Region min (default: selection).")
+@click.option("--max", "mx", nargs=3, type=int, default=None, help="Region max (default: selection).")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_copy(ctx, mn, mx, dry_run, as_json):
+    """Copy the selection (or --min/--max region) to the clipboard."""
+    op: dict = {"op": "clipboard-copy"}
+    if mn is not None and mx is not None:
+        op["min"], op["max"] = list(mn), list(mx)
+    _run_ops(ctx, "copy", [op], as_json, dry_run=dry_run)
+
+
+@main.command("cut")
+@click.option("--min", "mn", nargs=3, type=int, default=None)
+@click.option("--max", "mx", nargs=3, type=int, default=None)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_cut(ctx, mn, mx, dry_run, as_json):
+    """Copy the selection to the clipboard and erase it from the grid."""
+    op: dict = {"op": "clipboard-cut"}
+    if mn is not None and mx is not None:
+        op["min"], op["max"] = list(mn), list(mx)
+    _run_ops(ctx, "cut", [op], as_json, dry_run=dry_run)
+
+
+@main.command("erase")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_erase(ctx, dry_run, as_json):
+    """Erase the current selection from the grid (clipboard unchanged)."""
+    _run_ops(ctx, "erase", [{"op": "erase-selection"}], as_json, dry_run=dry_run)
+
+
+@main.command("paste")
+@click.option("--at", nargs=3, type=int, default=None, help="Absolute origin corner X Y Z.")
+@click.option("--offset", nargs=3, type=int, default=None, help="Offset DX DY DZ from the clipboard origin.")
+@click.option("--anchor", is_flag=True, help="Paste at the current selection's min corner.")
+@click.option("--resize", is_flag=True, help="Grow the grid (max 512/axis) if the paste does not fit.")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_paste(ctx, at, offset, anchor, resize, dry_run, as_json):
+    """Paste the clipboard: ``paste --at X Y Z`` | ``--offset DX DY DZ`` | ``--anchor``."""
+    op: dict = {"op": "paste", "resize": resize}
+    modes = sum(1 for m in (at, offset, anchor) if m)
+    if modes != 1:
+        _emit(False, "paste", as_json, error={"code": "bad_param",
+              "message": "paste needs exactly one of --at, --offset, --anchor"})
+        sys.exit(2)
+    if at is not None:
+        op["at"] = list(at)
+    if offset is not None:
+        op["offset"] = list(offset)
+    if anchor:
+        op["anchor"] = True
+    _run_ops(ctx, "paste", [op], as_json, dry_run=dry_run)
+
+
+@main.command("duplicate")
+@click.option("--offset", nargs=3, type=int, required=True, help="DX DY DZ from the selection's min corner.")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_duplicate(ctx, offset, dry_run, as_json):
+    """Duplicate the selection at selection-min + offset."""
+    _run_ops(ctx, "duplicate", [{"op": "duplicate", "offset": list(offset)}], as_json, dry_run=dry_run)
+
+
+@main.command("move")
+@click.option("--at", nargs=3, type=int, default=None)
+@click.option("--offset", nargs=3, type=int, default=None)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_move(ctx, at, offset, dry_run, as_json):
+    """Move the selection: ``move --at X Y Z`` or ``move --offset DX DY DZ``."""
+    op: dict = {"op": "move-selection"}
+    if (at is None) == (offset is None):
+        _emit(False, "move", as_json, error={"code": "bad_param",
+              "message": "move needs exactly one of --at, --offset"})
+        sys.exit(2)
+    if at is not None:
+        op["at"] = list(at)
+    else:
+        op["offset"] = list(offset)
+    _run_ops(ctx, "move", [op], as_json, dry_run=dry_run)
+
+
+@main.group("clipboard")
+def clipboard_grp() -> None:
+    """Inspect the clipboard."""
+
+
+@clipboard_grp.command("info")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def clipboard_info(ctx, as_json):
+    """Clipboard origin, size, cell count, and block histogram."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            cb = sess.editor.clipboard
+            data = {"clipboard": cb.info() if cb else {"empty": True}}
+        _emit(True, "clipboard info", as_json, data=data,
+              text=json.dumps(data["clipboard"], indent=2))
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "clipboard info", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "no_session", "message": str(e)})
+        sys.exit(1)
+
+
+@main.group("layers")
+def layers_grp() -> None:
+    """Named editor layers: list/add/rename/select/toggle/lock/unlock/delete."""
+
+
+@layers_grp.command("list")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_list(ctx, as_json):
+    """List layers with visible/locked flags and the active layer."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            data = {"layers": sess.editor.layers.info()}
+        _emit(True, "layers list", as_json, data=data,
+              text=json.dumps(data["layers"], indent=2))
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "layers list", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "no_session", "message": str(e)})
+        sys.exit(1)
+
+
+def _layers_op(ctx, command, op, as_json, dry_run=False):
+    _run_ops(ctx, command, [op], as_json, dry_run=dry_run)
+
+
+@layers_grp.command("add")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_add(ctx, name, as_json):
+    """Add a layer: ``layers add walls``."""
+    _layers_op(ctx, "layers add", {"op": "layers-add", "name": name}, as_json)
+
+
+@layers_grp.command("rename")
+@click.argument("old")
+@click.argument("new")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_rename(ctx, old, new, as_json):
+    """Rename a layer: ``layers rename old new``."""
+    _layers_op(ctx, "layers rename", {"op": "layers-rename", "from": old, "to": new}, as_json)
+
+
+@layers_grp.command("select")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_select(ctx, name, as_json):
+    """Make a layer active: ``layers select walls``."""
+    _layers_op(ctx, "layers select", {"op": "layers-select", "name": name}, as_json)
+
+
+@layers_grp.command("toggle")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_toggle(ctx, name, as_json):
+    """Toggle a layer's visibility: ``layers toggle walls``."""
+    _layers_op(ctx, "layers toggle", {"op": "layers-toggle", "name": name}, as_json)
+
+
+@layers_grp.command("lock")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_lock(ctx, name, as_json):
+    """Lock a layer (mutations on the active locked layer are rejected)."""
+    _layers_op(ctx, "layers lock", {"op": "layers-lock", "name": name, "locked": True}, as_json)
+
+
+@layers_grp.command("unlock")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_unlock(ctx, name, as_json):
+    """Unlock a layer: ``layers unlock walls``."""
+    _layers_op(ctx, "layers unlock", {"op": "layers-lock", "name": name, "locked": False}, as_json)
+
+
+@layers_grp.command("delete")
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def layers_delete(ctx, name, as_json):
+    """Delete a layer (the last layer cannot be deleted)."""
+    _layers_op(ctx, "layers delete", {"op": "layers-delete", "name": name}, as_json)
+
+
+# ---------------------------------------------------------------------------
 # REPL — invokes the real Click command tree for every line
 # ---------------------------------------------------------------------------
 

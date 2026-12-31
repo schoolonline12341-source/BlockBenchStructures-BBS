@@ -67,3 +67,32 @@ Common fields: `op` (string, required). Unknown fields are rejected
   ≥50-op batch with `--dry-run`, real apply, and mid-batch rollback (op_index 49
   out of bounds → session unchanged).
 - `tests/test_cli_session_mcp.py::test_session_undo_redo_and_atomic_batch_50_ops`.
+
+## Phase 1 editor ops (selections, clipboard, layers)
+
+These share the same atomic executor; grid-mutating ops are rejected with
+`layer_locked` while the active layer is locked (see `docs/editor.md`).
+
+```json
+{"op": "select-box", "min": [2,2,2], "max": [5,5,5], "add": false}
+{"op": "select-sphere", "center": [8,4,8], "radius": 2, "hollow": false, "add": false}
+{"op": "select-cylinder", "center": [8,8], "a0": 0, "a1": 5, "radius": 2, "axis": "y", "add": false}
+{"op": "select-plane", "min": [0,7,0], "max": [15,7,15], "axis": "y", "add": false}
+{"op": "select-clear"}
+{"op": "clipboard-copy", "min": [2,2,2], "max": [5,5,5]}   # min/max optional -> current selection
+{"op": "clipboard-cut"}                                     # copy selection + erase it
+{"op": "erase-selection"}
+{"op": "paste", "at": [10,2,2]}                             # or "offset": [dx,dy,dz] / "anchor": true
+{"op": "paste", "at": [30,2,2], "resize": true}             # grow grid instead of out_of_bounds
+{"op": "duplicate", "offset": [0,6,0]}
+{"op": "move-selection", "at": [8,2,2]}                     # or "offset": [dx,dy,dz]
+{"op": "layers-add", "name": "walls"}
+{"op": "layers-rename", "from": "walls", "to": "shell"}
+{"op": "layers-select", "name": "walls"}
+{"op": "layers-toggle", "name": "walls"}
+{"op": "layers-lock", "name": "walls", "locked": true}
+{"op": "layers-delete", "name": "walls"}
+```
+
+Selection/clipboard/layer state is persisted in the session sidecar
+(`v: 2`) and restored by undo/redo together with the grid.

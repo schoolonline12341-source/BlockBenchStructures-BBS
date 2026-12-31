@@ -37,6 +37,10 @@ Run `bedrock-forge` (or `forge`) with no subcommand to enter the interactive REP
 - **World-gen ready**: jigsaw/structure_block NBT recognized, validated and
   preserved through transforms; `scaffold-bp` behavior-pack scaffolding.
 - **Atomic batch & undo/redo**: `batch --dry-run` with rollback on any error.
+- **Editor state (Phase 1)**: selections (box/sphere/cylinder/plane, multi
+  disjoint), clipboard (copy/cut/paste/duplicate/move/erase with states,
+  connectors, entities, structure-void preserved), named layers with
+  lock/unlock — shared by CLI, REPL, batch ops, and MCP (`docs/editor.md`).
 - **Headless isometric PNG renderer**: Pillow-based, no GUI or display required.
 - **MCP server**: `python -m bedrock_forge.mcp_server` over stdio.
 
