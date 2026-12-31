@@ -6,6 +6,8 @@ name: autofix (fmt + clippy --fix)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/*]
 
 permissions:
   contents: write
