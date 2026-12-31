@@ -55,7 +55,7 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
 `SKILL.md` copies. Latest green run after the Phase 7 CI fixes (all 10 jobs success,
 including the macOS/Windows matrix that previously failed on
-`tools/bench.py`): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52974019577
+`tools/bench.py`): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52977414729
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
