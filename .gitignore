@@ -5,6 +5,7 @@ __pycache__/
 .bedrock-forge-session.mcstructure.*
 *.mcstructure
 *.png
+!examples/*.png
 .venv/
 venv/
 dist/
