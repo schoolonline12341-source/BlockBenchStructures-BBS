@@ -17,21 +17,26 @@ class PathTraversalError(ValueError):
 
 
 def safe_join(path: str | os.PathLike, base: str | os.PathLike | None = None) -> Path:
-    """Resolve ``path`` under ``base`` (default: current directory).
+    """Resolve ``path`` under ``base`` (default: current working directory).
+
+    Workspace-root validator used for **every** user-supplied path (CLI, REPL,
+    batch scripts, MCP tools):
 
     - Relative paths are joined to ``base`` and must stay inside it.
-    - Absolute paths are rejected when ``base`` is provided.
-    - ``base=None`` returns the absolute resolved path (no traversal possible).
+    - Absolute paths are allowed only when they resolve inside ``base``;
+      any absolute path outside the workspace is rejected.
+    - ``..`` segments and symlink escapes are rejected (``resolve()`` follows
+      symlinks before the containment check).
+
+    Raises :class:`PathTraversalError` on any escape.
     """
+    b = Path(base).resolve() if base is not None else Path.cwd().resolve()
     p = Path(path)
-    if base is None:
-        return p.resolve()
-    b = Path(base).resolve()
-    if p.is_absolute():
-        raise PathTraversalError(f"absolute path {str(path)!r} is not allowed here")
-    r = (b / p).resolve()
+    r = p.resolve() if p.is_absolute() else (b / p).resolve()
     if r != b and b not in r.parents:
-        raise PathTraversalError(f"path {str(path)!r} escapes {str(b)!r}")
+        raise PathTraversalError(
+            f"path {str(path)!r} escapes the workspace root {str(b)!r}"
+        )
     return r
 
 

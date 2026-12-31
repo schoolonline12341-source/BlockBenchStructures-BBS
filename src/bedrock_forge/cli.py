@@ -226,6 +226,48 @@ def cmd_validate_block(ctx: click.Context, block_name: str,
         sys.exit(1)
 
 
+_TRANSFORM_KINDS = ("rot90", "rot180", "rot270", "mirror_x", "mirror_z", "transpose", "identity")
+
+
+@main.command("rotate")
+@click.argument("path", required=False)
+@click.option("--kind", type=click.Choice(_TRANSFORM_KINDS), default="rot90", show_default=True)
+@click.option("--out", "out_path", default=None, help="Output path (default: overwrite input/session).")
+@click.option("--json", "as_json", is_flag=True)
+def cmd_rotate(path: str | None, kind: str, out_path: str | None, as_json: bool) -> None:
+    """Rotate the structure 90/180/270 degrees, transforming directional states."""
+    try:
+        grid = _load_active_grid(path)
+        out = grid.transformed(kind)
+        target = out_path or (path or str(DEFAULT_SESSION_FILE))
+        mcstructure.dump(out, target, format_version=grid.format_version, compression=grid.compression)
+        data = {"kind": kind, "in_size": list(grid.size), "out_size": list(out.size), "out": target}
+        _emit(True, "rotate", as_json, data=data, text=f"Rotated {kind}: {grid.size} -> {out.size}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
+        _emit(False, "rotate", as_json, error={"code": "rotate_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("mirror")
+@click.argument("path", required=False)
+@click.option("--axis", type=click.Choice(["x", "z"]), default="x", show_default=True)
+@click.option("--out", "out_path", default=None, help="Output path (default: overwrite input/session).")
+@click.option("--json", "as_json", is_flag=True)
+def cmd_mirror(path: str | None, axis: str, out_path: str | None, as_json: bool) -> None:
+    """Mirror the structure across the X or Z axis, flipping handedness states."""
+    try:
+        grid = _load_active_grid(path)
+        kind = f"mirror_{axis}"
+        out = grid.transformed(kind)
+        target = out_path or (path or str(DEFAULT_SESSION_FILE))
+        mcstructure.dump(out, target, format_version=grid.format_version, compression=grid.compression)
+        data = {"kind": kind, "in_size": list(grid.size), "out_size": list(out.size), "out": target}
+        _emit(True, "mirror", as_json, data=data, text=f"Mirrored {kind}: {out.size}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
+        _emit(False, "mirror", as_json, error={"code": "mirror_failed", "message": str(e)})
+        sys.exit(1)
+
+
 @main.command("batch")
 @click.argument("ops_file")
 @click.option("--input", "in_path", default=None)
@@ -238,7 +280,7 @@ def cmd_batch(ctx: click.Context, ops_file: str, in_path: str | None,
     """Apply an atomic JSON batch of operations."""
     try:
         grid = _load_active_grid(in_path)
-        ops = json.loads(Path(ops_file).read_text(encoding="utf-8"))
+        ops = json.loads(safe_join(ops_file).read_text(encoding="utf-8"))
         if not isinstance(ops, list):
             raise BatchError("invalid_ops", "Batch file must be a JSON array of operations.")
         sess = Session(grid=grid, path=Path(out_path or in_path or DEFAULT_SESSION_FILE),
@@ -248,7 +290,8 @@ def cmd_batch(ctx: click.Context, ops_file: str, in_path: str | None,
     except BatchError as e:
         _emit(False, "batch", as_json, error=e.to_dict())
         sys.exit(1)
-    except (FileNotFoundError, json.JSONDecodeError, mcstructure.StructureError) as e:
+    except (FileNotFoundError, json.JSONDecodeError, mcstructure.StructureError,
+            PathTraversalError) as e:
         _emit(False, "batch", as_json, error={"code": "batch_failed", "message": str(e)})
         sys.exit(1)
 
@@ -275,7 +318,8 @@ def _run_repl(bedrock_version: str) -> None:
         if cmd in ("quit", "exit"):
             break
         if cmd == "help":
-            click.echo("Commands: new <gen>, set x y z block, undo, redo, export <path>, inspect, quit")
+            click.echo("Commands: new <gen>, set x y z block [k=v...], fill x0 y0 z0 x1 y1 z1 block,")
+            click.echo("  rotate [rot90|rot180|rot270], mirror [x|z], undo, redo, inspect, export <path>, quit")
         elif cmd == "undo":
             click.echo("undone" if sess.undo() else "nothing to undo")
         elif cmd == "redo":
@@ -288,9 +332,47 @@ def _run_repl(bedrock_version: str) -> None:
             sess._maybe_autosave()
             click.echo(f"generated {args[0]} {sess.grid.size}")
         elif cmd == "set" and len(args) >= 4:
-            x, y, z = int(args[0]), int(args[1]), int(args[2])
-            sess.apply_batch([{"op": "set", "x": x, "y": y, "z": z, "block": args[3]}])
-            click.echo("ok")
+            try:
+                x, y, z = int(args[0]), int(args[1]), int(args[2])
+            except ValueError:
+                click.echo(f"Error: set expects integer coords, got {args[:3]}")
+                continue
+            states = _parse_state_kv(tuple(a for a in args[4:] if "=" in a))
+            try:
+                sess.apply_batch([{"op": "set", "x": x, "y": y, "z": z, "block": args[3],
+                                   "states": states}])
+                click.echo("ok")
+            except BatchError as e:
+                click.echo(f"Error: {e.message} (op_index={e.op_index})")
+        elif cmd == "fill" and len(args) >= 7:
+            try:
+                nums = [int(a) for a in args[:6]]
+            except ValueError:
+                click.echo(f"Error: fill expects 6 integer coords, got {args[:6]}")
+                continue
+            try:
+                sess.apply_batch([{"op": "fill", "min": nums[:3], "max": nums[3:], "block": args[6]}])
+                click.echo("ok")
+            except BatchError as e:
+                click.echo(f"Error: {e.message} (op_index={e.op_index})")
+        elif cmd == "rotate" and len(args) <= 1:
+            kind = args[0] if args else "rot90"
+            if kind not in _TRANSFORM_KINDS:
+                click.echo(f"Error: rotate kind must be one of {_TRANSFORM_KINDS}")
+                continue
+            sess.snapshot()
+            sess.grid = sess.grid.transformed(kind)
+            sess._maybe_autosave()
+            click.echo(f"rotated {kind}: {sess.grid.size}")
+        elif cmd == "mirror" and len(args) <= 1:
+            axis = args[0] if args else "x"
+            if axis not in ("x", "z"):
+                click.echo("Error: mirror axis must be x or z")
+                continue
+            sess.snapshot()
+            sess.grid = sess.grid.transformed(f"mirror_{axis}")
+            sess._maybe_autosave()
+            click.echo(f"mirrored {axis}: {sess.grid.size}")
         elif cmd == "export" and args:
             mcstructure.dump(sess.grid, args[0])
             click.echo(f"exported {args[0]}")

@@ -95,12 +95,14 @@ def generate_medieval_house(
             blk = "minecraft:gravel" if rng.random() > 0.25 else "minecraft:cobblestone"
             set_cell(grid, cx + dx, 1, z, blk)
 
-    # --- 2. Stone foundation (y=2..base_y+1) ---
+    # --- 2. Solid stone foundation (y=base_y..found_top-1) ---
+    # Solid fill (not a hollow shell) so floor decks have support directly
+    # below — required by the strict support rule in CONSTRAINTS.md.
     found_top = base_y + 2
     for x in range(hx0, hx1):
         for z in range(hz0, hz1):
+            on_edge = x in (hx0, hx1 - 1) or z in (hz0, hz1 - 1)
             for y in range(base_y, found_top):
-                on_edge = x in (hx0, hx1 - 1) or z in (hz0, hz1 - 1)
                 if on_edge:
                     blk = rng.choice([
                         "minecraft:cobblestone",
@@ -108,9 +110,9 @@ def generate_medieval_house(
                         "minecraft:mossy_stone_bricks",
                         "minecraft:cobbled_deepslate",
                     ])
-                    set_cell(grid, x, y, z, blk)
-                elif y == base_y:
-                    set_cell(grid, x, y, z, "minecraft:polished_andesite")
+                else:
+                    blk = "minecraft:polished_andesite"
+                set_cell(grid, x, y, z, blk)
 
     # --- 3. Stories (timber frame + light walls + overhangs) ---
     for s in range(stories):
@@ -189,6 +191,11 @@ def generate_medieval_house(
     set_cell(grid, cx - 1, door_y + 2, hz0 - 1, "minecraft:dark_oak_fence", _fence())
     set_cell(grid, cx - 1, door_y + 1, hz0 - 1, "minecraft:lantern", {"hanging": 1})
 
+    # Interior ladder (placed before the timber-post grid, at an off-grid
+    # z so it never replaces a support post: posts are at hz0+2 + 3k)
+    for y in range(found_top + 1, found_top + stories * story_h):
+        set_cell(grid, hx0 + 2, y, hz0 + 3, "minecraft:ladder", {"facing_direction": 3})
+
     # --- 5. Intersecting Gabled Roofs (main wing X + cross wing Z) ---
     roof_y0 = found_top + stories * story_h
     rx0 = hx0 - 2
@@ -196,6 +203,21 @@ def generate_medieval_house(
     rz0 = hz0 - 2
     rz1 = hz1 + 2
     span_z = (rz1 - rz0) // 2
+    # Soffit / top-story ceiling deck at roof_y0-1 across the whole roof
+    # footprint: every base roof cell has support directly below.
+    fill_box(grid, rx0, roof_y0 - 1, rz0, rx1, roof_y0, rz1, "minecraft:spruce_planks")
+    # Timber posts (spacing 3) from the foundation to the soffit so every deck
+    # and soffit voxel is within the bounded overhang of a grounded column —
+    # required by the support rule in CONSTRAINTS.md.
+    for px in range(hx0 + 2, hx1 - 1, 3):
+        for pz in range(hz0 + 2, hz1 - 1, 3):
+            for py in range(found_top, roof_y0):
+                cur = grid.get_block(px, py, pz)
+                if cur is not None and cur.name == "minecraft:ladder":
+                    continue  # never punch through the ladder column
+                set_cell(grid, px, py, pz, "minecraft:dark_oak_log", _log("y"))
+    # Main gable: SOLID triangular prism (planks) with stair trim on the slopes,
+    # so every roof voxel has a supported voxel directly below.
     for step in range(span_z + 1):
         y = roof_y0 + step
         if y >= height - 1:
@@ -204,14 +226,14 @@ def generate_medieval_house(
         z_north = rz1 - 1 - step
         if z_south > z_north:
             break
+        fill_box(grid, rx0, roof_y0, z_south, rx1, y + 1, z_north + 1,
+                 "minecraft:dark_oak_planks")
         for x in range(rx0, rx1):
             set_cell(grid, x, y, z_south, "minecraft:spruce_stairs", _stair(2))
             set_cell(grid, x, y, z_north, "minecraft:spruce_stairs", _stair(3))
-            if z_south + 1 <= z_north - 1:
-                set_cell(grid, x, y, z_south + 1, "minecraft:dark_oak_planks")
-                set_cell(grid, x, y, z_north - 1, "minecraft:dark_oak_planks")
 
-    # Cross-gable wing (centered on cx, running along Z)
+    # Cross-gable wing (centered on cx, running along Z); z clamped to the main
+    # roof footprint so its base rests on the soffit deck.
     gx0 = max(rx0 + 2, cx - 6)
     gx1 = min(rx1 - 2, cx + 6)
     g_span = (gx1 - gx0) // 2
@@ -223,7 +245,10 @@ def generate_medieval_house(
         x_east = gx1 - 1 - step
         if x_west > x_east:
             break
-        for z in range(rz0 - 1, rz1 + 1):
+        # solid cross-gable slice + stair trim on both x edges
+        fill_box(grid, x_west, roof_y0, rz0, x_east + 1, y + 1, rz1,
+                 "minecraft:dark_oak_planks")
+        for z in range(rz0, rz1):
             set_cell(grid, x_west, y, z, "minecraft:dark_oak_stairs", _stair(0))
             set_cell(grid, x_east, y, z, "minecraft:dark_oak_stairs", _stair(1))
 
@@ -237,8 +262,6 @@ def generate_medieval_house(
              "minecraft:campfire", {"extinguished": 0, "minecraft:cardinal_direction": "north"})
 
     # --- 7. Interior props & vertical access ---
-    for y in range(found_top + 1, found_top + stories * story_h):
-        set_cell(grid, hx0 + 2, y, hz1 - 2, "minecraft:ladder", {"facing_direction": 3})
     set_cell(grid, hx0 + 3, found_top + 1, hz1 - 2, "minecraft:chest",
              {"minecraft:cardinal_direction": "north"})
     set_cell(grid, hx0 + 4, found_top + 1, hz1 - 2, "minecraft:barrel",
@@ -264,14 +287,16 @@ def generate_medieval_house(
     set_cell(grid, width - 3, 2, 3, "minecraft:iron_chain", {"pillar_axis": "y"})
     set_cell(grid, width - 3, 3, 3, "minecraft:lantern", {"hanging": 0})
 
-    # Small spruce tree in yard corner
+    # Small spruce tree in yard corner (leaves stacked so every leaf has support
+    # directly below — foliage corners would otherwise be "floating")
     tx, tz = width - 4, depth - 4
     for y in range(2, 6):
         set_cell(grid, tx, y, tz, "minecraft:spruce_log", _log("y"))
-    for dx in (-1, 0, 1):
-        for dz in (-1, 0, 1):
-            set_cell(grid, tx + dx, 5, tz + dz, "minecraft:spruce_leaves",
-                     {"persistent_bit": 1, "update_bit": 0})
+    for ly in (4, 5):
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                set_cell(grid, tx + dx, ly, tz + dz, "minecraft:spruce_leaves",
+                         {"persistent_bit": 1, "update_bit": 0})
     set_cell(grid, tx, 6, tz, "minecraft:spruce_leaves", {"persistent_bit": 1, "update_bit": 0})
 
     return grid

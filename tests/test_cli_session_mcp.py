@@ -65,8 +65,9 @@ def test_validate_block_structured_errors():
     assert j_bad["error"]["code"] == "unknown_block"
 
 
-def test_session_undo_redo_and_atomic_batch_50_ops(tmp_path: Path):
-    target = tmp_path / "sess.mcstructure"
+def test_session_undo_redo_and_atomic_batch_50_ops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+    target = Path("sess.mcstructure")
     sess = Session(grid=VoxelGrid.new((10, 10, 10)), path=target, auto_save=True)
 
     ops = [{"op": "set", "x": i % 10, "y": 0, "z": i // 10, "block": "minecraft:stone"} for i in range(55)]

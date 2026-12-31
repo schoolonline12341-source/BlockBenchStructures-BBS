@@ -17,7 +17,23 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from . import nbt
+
 _CATALOG_PATH = Path(__file__).with_name("catalog.json")
+
+# Catalog state type -> NBT tag type used in .mcstructure palette entries.
+# Grounded in the Bedrock .mcstructure spec (wiki.bedrock.dev/nbt/mcstructure):
+# byte states serialize as TAG_Byte, int states as TAG_Int, string states as
+# TAG_String, float states as TAG_Float. See docs/block-states.md.
+STATE_TYPE_TO_NBT_TAG: dict[str, int] = {
+    "byte": nbt.TAG_BYTE,
+    "int": nbt.TAG_INT,
+    "long": nbt.TAG_LONG,
+    "float": nbt.TAG_FLOAT,
+    "double": nbt.TAG_DOUBLE,
+    "string": nbt.TAG_STRING,
+    "bool": nbt.TAG_BYTE,
+}
 
 
 @dataclass
@@ -135,6 +151,21 @@ def validate_block(
     return None
 
 
+def state_nbt_type(catalog: dict, name: str, state: str) -> int | None:
+    """Return the NBT tag type a block state must be serialized with.
+
+    Derived from the committed Prismarine catalog (see docs/block-states.md).
+    Returns ``None`` when the block/state is unknown.
+    """
+    entry = get_block(catalog, normalize_block_name(name))
+    if entry is None:
+        return None
+    domain = entry.get("states", {}).get(state)
+    if domain is None:
+        return None
+    return STATE_TYPE_TO_NBT_TAG.get(domain.get("type"))
+
+
 def default_states(catalog: dict, name: str) -> dict[str, object]:
     entry = get_block(catalog, normalize_block_name(name))
     if entry is None:
@@ -175,4 +206,6 @@ __all__ = [
     "validate_block",
     "default_states",
     "all_permutations",
+    "state_nbt_type",
+    "STATE_TYPE_TO_NBT_TAG",
 ]

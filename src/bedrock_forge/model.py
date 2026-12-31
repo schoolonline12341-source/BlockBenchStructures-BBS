@@ -16,10 +16,85 @@ from dataclasses import dataclass, field
 from typing import Iterable, Iterator
 
 from . import nbt
-from .catalog import CatalogError, get_block, normalize_block_name, validate_block
+from .catalog import (
+    CatalogError,
+    get_block,
+    load_catalog,
+    normalize_block_name,
+    state_nbt_type,
+    validate_block,
+)
+from .state_rotation import transform_states
 
 # Current Bedrock block-state version (1.26.x). See docs/REFERENCES.md.
 CURRENT_BLOCK_VERSION = 18168865
+
+# Blocks that may legitimately hang from a wall/ceiling without a block
+# directly below (used by VoxelGrid.find_floating_clusters, rule 3).
+# Matched exactly or by suffix (e.g. any "*_trapdoor").
+HANGING_DECORATIONS: frozenset[str] = frozenset({
+    "minecraft:vine",
+    "minecraft:lantern",
+    "minecraft:soul_lantern",
+    "minecraft:torch",
+    "minecraft:soul_torch",
+    "minecraft:flower_pot",
+    "minecraft:iron_chain",
+    "minecraft:ladder",
+    "minecraft:bell",
+    "minecraft:painting",
+})
+
+
+# Maximum horizontal overhang (in voxels) allowed from a supported column
+# before a voxel counts as floating. See CONSTRAINTS.md and
+# VoxelGrid.find_floating_clusters.
+MAX_OVERHANG = 2
+
+
+def _is_hanging(name: str) -> bool:
+    # Wall/ceiling-attached decorations: vines, lanterns, torches, flower
+    # pots, chains, ladders, bells, paintings, trapdoors, signs, banners.
+    # (Doors and carpets are deliberately NOT exempt: vanilla requires a solid
+    # block below them.)
+    return (
+        name in HANGING_DECORATIONS
+        or name.endswith("_trapdoor")
+        or name.endswith("_sign")
+        or name.endswith("_banner")
+    )
+
+
+def _heuristic_tag_type(value: object) -> int:
+    """Fallback NBT tag type from the Python value (never from catalog)."""
+    if isinstance(value, bool):
+        return nbt.TAG_BYTE
+    if isinstance(value, float):
+        return nbt.TAG_FLOAT
+    if isinstance(value, int):
+        return nbt.TAG_INT
+    if isinstance(value, str):
+        return nbt.TAG_STRING
+    raise ValueError(f"unsupported state value type: {type(value)!r}")
+
+
+def _state_tag(state_type: int, value: object) -> nbt.NbtTag:
+    """Build a state tag with an explicit NBT tag type (see docs/block-states.md)."""
+    if state_type == nbt.TAG_BYTE:
+        return nbt.byte(int(value))
+    if state_type == nbt.TAG_SHORT:
+        return nbt.short(int(value))
+    if state_type == nbt.TAG_INT:
+        return nbt.integer(int(value))
+    if state_type == nbt.TAG_LONG:
+        return nbt.long(int(value))
+    if state_type == nbt.TAG_FLOAT:
+        return nbt.float_(float(value))
+    if state_type == nbt.TAG_DOUBLE:
+        return nbt.double(float(value))
+    if state_type == nbt.TAG_STRING:
+        return nbt.string(str(value))
+    raise ValueError(f"unsupported state tag type {state_type}")
 
 
 @dataclass
@@ -30,30 +105,41 @@ class PaletteEntry:
     states: dict[str, object] = field(default_factory=dict)
     version: int = CURRENT_BLOCK_VERSION
     raw: dict[str, nbt.NbtTag] | None = None
+    # NBT tag type per state name (see docs/block-states.md); filled from the
+    # parsed original palette entry and from the committed catalog.
+    state_types: dict[str, int] = field(default_factory=dict)
 
     def key(self) -> tuple:
         return (self.name, tuple(sorted((k, repr(v)) for k, v in self.states.items())))
 
+    def state_tag_type(self, sname: str) -> int:
+        """Resolve the NBT tag type for a state: parsed type, then catalog, then heuristic."""
+        t = self.state_types.get(sname)
+        if t is not None:
+            return t
+        try:
+            cat = load_catalog()
+            t = state_nbt_type(cat, self.name, sname)
+        except Exception:
+            t = None
+        if t is not None:
+            return t
+        return _heuristic_tag_type(self.states[sname])
+
     def to_nbt(self) -> dict[str, nbt.NbtTag]:
-        """Serialize to the palette compound (lossless with ``raw``)."""
+        """Serialize to the palette compound (lossless with ``raw``).
+
+        Without ``raw``, every state is written with its schema tag type
+        (byte/int/float/string per the catalog — never coerced by Python type
+        alone). See docs/block-states.md.
+        """
         if self.raw is not None:
             return nbt.deep_copy_tag(nbt.NbtTag(nbt.TAG_COMPOUND, self.raw)).value  # type: ignore[return-value]
         out: dict[str, nbt.NbtTag] = {}
         out["name"] = nbt.string(self.name)
         state_tags: dict[str, nbt.NbtTag] = {}
         for sname, sval in self.states.items():
-            if isinstance(sval, bool):
-                state_tags[sname] = nbt.byte(1 if sval else 0)
-            elif isinstance(sval, int):
-                # Bedrock uses Byte for 0/1 flags, Int otherwise. Heuristic:
-                # values -128..127 are written as Byte when the catalog says
-                # byte; we use Int for general ints to be safe, Byte for 0/1
-                # only when explicitly a bool. See docs/block-states.md.
-                state_tags[sname] = nbt.integer(sval)
-            elif isinstance(sval, str):
-                state_tags[sname] = nbt.string(sval)
-            else:
-                raise ValueError(f"unsupported state value type: {type(sval)!r}")
+            state_tags[sname] = _state_tag(self.state_tag_type(sname), sval)
         out["states"] = nbt.compound(state_tags)
         out["version"] = nbt.integer(self.version)
         return out
@@ -65,19 +151,43 @@ class PaletteEntry:
         if "name" in compound and compound["name"].type == nbt.TAG_STRING:
             name = str(compound["name"].value)
         states: dict[str, object] = {}
+        state_types: dict[str, int] = {}
         if "states" in compound and compound["states"].type == nbt.TAG_COMPOUND:
             for k, tag in compound["states"].value.items():
                 states[k] = tag.value
+                state_types[k] = tag.type
         version = CURRENT_BLOCK_VERSION
         if "version" in compound and compound["version"].type in (
             nbt.TAG_INT, nbt.TAG_BYTE, nbt.TAG_SHORT, nbt.TAG_LONG
         ):
             version = int(compound["version"].value)
-        return cls(name=name, states=states, version=version, raw=raw)
+        return cls(name=name, states=states, version=version, raw=raw,
+                   state_types=state_types)
+
+    def copy(self) -> "PaletteEntry":
+        return PaletteEntry(
+            name=self.name,
+            states=dict(self.states),
+            version=self.version,
+            raw={k: nbt.deep_copy_tag(v) for k, v in self.raw.items()} if self.raw is not None else None,
+            state_types=dict(self.state_types),
+        )
 
 
 def entry_from_block(name: str, states: dict[str, object] | None = None) -> PaletteEntry:
-    return PaletteEntry(name=normalize_block_name(name), states=dict(states or {}))
+    """Build a palette entry, resolving state NBT tag types from the catalog."""
+    entry = PaletteEntry(name=normalize_block_name(name), states=dict(states or {}))
+    try:
+        cat = load_catalog()
+        block = get_block(cat, entry.name)
+        if block is not None:
+            for sname in entry.states:
+                t = state_nbt_type(cat, entry.name, sname)
+                if t is not None:
+                    entry.state_types[sname] = t
+    except Exception:
+        pass
+    return entry
 
 
 @dataclass
@@ -232,44 +342,95 @@ class VoxelGrid:
         return errors
 
     # -- transforms (rotation / mirror invariants) ------------------------
+    def _coord_map(self, kind: str):
+        """Return ``map_coord(x, y, z) -> (nx, ny, nz)`` for ``kind``."""
+        sx, sy, sz = self.size
+        if kind == "rot90":
+            return lambda x, y, z: (sz - 1 - z, y, x)
+        if kind == "rot180":
+            return lambda x, y, z: (sx - 1 - x, y, sz - 1 - z)
+        if kind == "rot270":
+            return lambda x, y, z: (z, y, sx - 1 - x)
+        if kind == "mirror_x":
+            return lambda x, y, z: (sx - 1 - x, y, z)
+        if kind == "mirror_z":
+            return lambda x, y, z: (x, y, sz - 1 - z)
+        if kind == "transpose":
+            return lambda x, y, z: (z, y, x)
+        return lambda x, y, z: (x, y, z)
+
+    def _transformed_palette_entry(self, e: PaletteEntry, kind: str) -> PaletteEntry:
+        """Rotate directional states; preserve unknown raw fields."""
+        new_states = transform_states(e.states, kind)
+        if e.raw is not None:
+            raw = {k: nbt.deep_copy_tag(v) for k, v in e.raw.items()}
+            if "states" in raw and raw["states"].type == nbt.TAG_COMPOUND:
+                tags: dict[str, nbt.NbtTag] = {}
+                for sname, sval in new_states.items():
+                    t = e.state_types.get(sname) or e.state_tag_type(sname)
+                    tags[sname] = _state_tag(t, sval)
+                raw["states"] = nbt.compound(tags)
+            return PaletteEntry(e.name, new_states, e.version, raw, dict(e.state_types))
+        return PaletteEntry(e.name, new_states, e.version, None, dict(e.state_types))
+
     def transformed(self, kind: str) -> "VoxelGrid":
         """Return a new grid rotated/mirrored. ``kind`` in
         {identity, rot90, rot180, rot270, mirror_x, mirror_z, transpose}.
+
+        Semantically faithful: voxels are repositioned, directional block
+        states are rotated via the versioned table in
+        :mod:`bedrock_forge.state_rotation`, ``block_position_data`` keys are
+        remapped to the new ZYX indices (with block-entity ``x``/``y``/``z``
+        transformed), entity ``Pos`` coordinates are transformed, and unknown
+        palette fields (``raw``) survive the palette rebuild.
         """
-        sx, sy, sz = self.size
         if kind == "identity":
             return self.clone()
+        sx, sy, sz = self.size
         if kind in ("rot90", "rot270", "transpose"):
             new_size = (sz, sy, sx)
         else:
             new_size = (sx, sy, sz)
         out = VoxelGrid.new(new_size)
-        out.palette = [PaletteEntry(e.name, dict(e.states), e.version, None) for e in self.palette]
-        out.block_position_data = {
-            k: {kk: nbt.deep_copy_tag(vv) for kk, vv in v.items()}
-            for k, v in self.block_position_data.items()
-        }
-        out.entities = [{k: nbt.deep_copy_tag(v) for k, v in e.items()} for e in self.entities]
+        map_coord = self._coord_map(kind)
+        out.palette = [self._transformed_palette_entry(e, kind) for e in self.palette]
+
+        # block_position_data: remap stringified flat indices + entity coords
+        for old_idx, data in self.block_position_data.items():
+            ox, oy, oz = self.coords(old_idx)
+            nx, ny, nz = map_coord(ox, oy, oz)
+            new_data = {k: nbt.deep_copy_tag(v) for k, v in data.items()}
+            # block-entity coordinates live inside the nested block_entity_data
+            # compound (or at the top level for some writers) — transform both
+            be = nbt.get_compound(new_data, "block_entity_data")
+            target = be if be is not None and all(k in be for k in ("x", "y", "z")) else (
+                new_data if all(k in new_data for k in ("x", "y", "z")) else None
+            )
+            if target is not None:
+                ex = nbt.get_int(target, "x", 0) or 0
+                ey = nbt.get_int(target, "y", 0) or 0
+                ez = nbt.get_int(target, "z", 0) or 0
+                mx, my, mz = map_coord(ex, ey, ez)
+                target["x"] = nbt.integer(mx)
+                target["y"] = nbt.integer(my)
+                target["z"] = nbt.integer(mz)
+            out.block_position_data[out.index(nx, ny, nz)] = new_data
+
+        # entities: transform Pos (List<Double> [x, y, z])
+        for e in self.entities:
+            ne = {k: nbt.deep_copy_tag(v) for k, v in e.items()}
+            pos = nbt.get_list(ne, "Pos")
+            if pos is not None and pos[0] == nbt.TAG_DOUBLE and len(pos[1]) >= 3:
+                px, py, pz = (float(v) for v in pos[1][:3])
+                mx, my, mz = map_coord(int(px), int(py), int(pz))
+                ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [mx + (px - int(px)), my + (py - int(py)), mz + (pz - int(pz))])
+            out.entities.append(ne)
+
         out.structure_world_origin = self.structure_world_origin
         out.format_version = self.format_version
         out.compression = self.compression
         out.extra_root = {k: nbt.deep_copy_tag(v) for k, v in self.extra_root.items()}
         out.extra_structure = {k: nbt.deep_copy_tag(v) for k, v in self.extra_structure.items()}
-
-        def map_coord(x: int, y: int, z: int) -> tuple[int, int, int]:
-            if kind == "rot90":
-                return (sz - 1 - z, y, x)
-            if kind == "rot180":
-                return (sx - 1 - x, y, sz - 1 - z)
-            if kind == "rot270":
-                return (z, y, sx - 1 - x)
-            if kind == "mirror_x":
-                return (sx - 1 - x, y, z)
-            if kind == "mirror_z":
-                return (x, y, sz - 1 - z)
-            if kind == "transpose":
-                return (z, y, x)
-            return (x, y, z)
 
         for x, y, z, idx in self.iter_cells("primary"):
             nx, ny, nz = map_coord(x, y, z)
@@ -285,7 +446,7 @@ class VoxelGrid:
             size=self.size,
             primary=list(self.primary),
             secondary=list(self.secondary),
-            palette=[PaletteEntry(e.name, dict(e.states), e.version, None) for e in self.palette],
+            palette=[e.copy() for e in self.palette],
             block_position_data={
                 k: {kk: nbt.deep_copy_tag(vv) for kk, vv in v.items()}
                 for k, v in self.block_position_data.items()
@@ -319,39 +480,76 @@ class VoxelGrid:
             counts[name] = counts.get(name, 0) + 1
         return counts
 
-    def find_floating_clusters(self, min_size: int = 1) -> list[list[tuple[int, int, int]]]:
-        """Find clusters of non-void blocks with no support (no neighbor below).
+    def find_floating_clusters(self, min_size: int = 1,
+                               max_overhang: int = MAX_OVERHANG
+                               ) -> list[list[tuple[int, int, int]]]:
+        """Find clusters of solid voxels with no structural support.
 
-        A cluster is a 6-connected component of cells that are non-void and
-        have no cell below them (y-1) that is non-void, and are not touching
-        the ground plane y=0. Returns clusters sorted by size descending.
+        Support rule (documented in CONSTRAINTS.md): a solid (non-void,
+        non-air) voxel is *supported* iff it is reachable from the ground
+        plane through solid voxels where
+
+        1. moving **up** (stacking on a supported voxel) is always allowed
+           and resets the overhang budget — a column reaching ``y = 0`` is
+           supported;
+        2. moving **horizontally** (same ``y``) is allowed only within a
+           bounded overhang distance ``max_overhang`` (default
+           :data:`MAX_OVERHANG`) from a supported voxel — this permits
+           eaves, brackets and floor rims, but not long cantilevers;
+        3. **hanging decorations** (:data:`HANGING_DECORATIONS`: vines,
+           lanterns, torches, flower pots, trapdoors, …) are supported when
+           attached to any supported 6-connected neighbor and do not extend
+           the overhang budget.
+
+        Everything else is *floating*; floating cells are grouped into
+        6-connected clusters, sorted by size descending.
         """
-        sx, sy, sz = self.size
-        solid = set()
-        for x, y, z, idx in self.iter_cells("primary"):
-            if idx >= 0:
-                solid.add((x, y, z))
-        # supported = has a path down to y=0 through solid neighbors
-        supported: set[tuple[int, int, int]] = set()
-        # BFS from ground-touching cells
         from collections import deque
 
+        solid: dict[tuple[int, int, int], str] = {}
+        for x, y, z, idx in self.iter_cells("primary"):
+            if idx >= 0:
+                name = self.palette[idx].name
+                if name != "minecraft:air":
+                    solid[(x, y, z)] = name
+
+        # dist[c] = overhang distance of c; presence in dist == supported
+        dist: dict[tuple[int, int, int], int] = {}
         q: deque[tuple[int, int, int]] = deque()
-        for (x, y, z) in solid:
-            if y == 0:
-                supported.add((x, y, z))
-                q.append((x, y, z))
+        for cell in solid:
+            if cell[1] == 0:
+                dist[cell] = 0
+                q.append(cell)
         while q:
             x, y, z = q.popleft()
-            for dx, dy, dz in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)):
-                nx, ny, nz = x+dx, y+dy, z+dz
-                if (nx, ny, nz) in solid and (nx, ny, nz) not in supported:
-                    supported.add((nx, ny, nz))
-                    q.append((nx, ny, nz))
-        floating = solid - supported
+            d = dist[(x, y, z)]
+            # (neighbor, new_dist_if_not_hanging); None => only hanging attach
+            candidates = (
+                ((x, y + 1, z), 0),          # stacked directly on supported
+                ((x + 1, y, z), d + 1),      # horizontal, consumes overhang budget
+                ((x - 1, y, z), d + 1),
+                ((x, y, z + 1), d + 1),
+                ((x, y, z - 1), d + 1),
+                ((x, y - 1, z), None),       # below: support never flows downward
+            )
+            for n, nd in candidates:
+                if n not in solid:
+                    continue
+                if _is_hanging(solid[n]):
+                    if n not in dist:  # supported; extends no overhang budget
+                        dist[n] = max_overhang + 1
+                        q.append(n)
+                    continue
+                if nd is None:
+                    continue
+                if nd == 0 or d < max_overhang:
+                    if n not in dist or nd < dist[n]:
+                        dist[n] = nd
+                        q.append(n)
+
+        floating = set(solid) - set(dist)
         if not floating:
             return []
-        # cluster floating cells
         clusters: list[list[tuple[int, int, int]]] = []
         seen: set[tuple[int, int, int]] = set()
         for cell in sorted(floating):

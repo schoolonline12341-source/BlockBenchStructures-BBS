@@ -80,7 +80,8 @@ class NbtTag:
 
 # Convenience constructors (used by the mcstructure codec and tests)
 def byte(v: int) -> NbtTag:
-    return NbtTag(TAG_BYTE, int(v) & 0xFF if v >= 0 else int(v))
+    # normalize to a signed 8-bit value regardless of input sign
+    return NbtTag(TAG_BYTE, ((int(v) + 128) & 0xFF) - 128)
 
 
 def short(v: int) -> NbtTag:

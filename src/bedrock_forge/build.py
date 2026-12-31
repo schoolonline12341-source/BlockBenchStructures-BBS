@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Iterable, Iterator
 
-from .model import PaletteEntry, VoxelGrid
+from .model import PaletteEntry, VoxelGrid, entry_from_block
 
 
 def block(name: str, **states: object) -> PaletteEntry:
-    return PaletteEntry(name=name, states=dict(states))
+    return entry_from_block(name, states)
 
 
 def fill_box(
@@ -41,7 +41,8 @@ def fill_box(
 
 
 def block_from(name: str, states: dict[str, object] | None = None) -> PaletteEntry:
-    return PaletteEntry(name=name, states=dict(states or {}))
+    """Build a palette entry with catalog-resolved state tag types."""
+    return entry_from_block(name, states)
 
 
 def set_cell(grid: VoxelGrid, x: int, y: int, z: int,

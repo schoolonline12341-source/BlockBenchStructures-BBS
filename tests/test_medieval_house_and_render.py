@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from bedrock_forge.catalog import load_catalog
@@ -30,9 +31,10 @@ def test_medieval_house_quality_gate():
     assert g1.find_floating_clusters() == []
 
 
-def test_headless_isometric_render_and_ascii(tmp_path: Path):
+def test_headless_isometric_render_and_ascii(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
     g = generate_medieval_house(width=28, depth=24, stories=3, seed=7)
-    out = tmp_path / "house.png"
+    out = Path("house.png")
     w, h = render_isometric(g, out, tile=6)
     assert out.exists()
     assert w > 100 and h > 100
