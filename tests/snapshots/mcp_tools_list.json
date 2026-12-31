@@ -88,6 +88,21 @@
     "name": "forge_check"
   },
   {
+    "description": "Read: explain structural check failures and suggest remediation (read-only; never changes the build).",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "forge_explain"
+  },
+  {
     "description": "Read: list and validate jigsaw/structure_block connectors (block-entity NBT preserved through transforms).",
     "inputSchema": {
       "properties": {

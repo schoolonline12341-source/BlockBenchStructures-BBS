@@ -1036,6 +1036,28 @@ def cmd_check(ctx: click.Context, path: str | None, as_json: bool) -> None:
         sys.exit(1)
 
 
+@main.command("explain")
+@click.argument("path", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_explain(ctx: click.Context, path: str | None, as_json: bool) -> None:
+    """Explain validation/structural failures and possible remediation
+    (read-only; never changes the build)."""
+    try:
+        grid = _load_active_grid(path, ctx)
+        report = checks.check_structure(grid)
+        data = {"ok": report["ok"], "remediation": report["remediation"],
+                "floating_clusters": report["floating_clusters"],
+                "validation_errors": report["validation_errors"],
+                "door_clearance_problems": report["door_clearance_problems"],
+                "connector_problems": report["connector_problems"]}
+        _emit(True, "explain", as_json, data=data,
+              text=json.dumps(data["remediation"], indent=2))
+    except (FileNotFoundError, mcstructure.StructureError) as e:
+        _emit(False, "explain", as_json, error={"code": "explain_failed", "message": str(e)})
+        sys.exit(1)
+
+
 @main.command("import-schem")
 @click.argument("schem_path")
 @click.option("--out", "out_path", required=True)

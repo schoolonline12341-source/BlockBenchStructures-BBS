@@ -1,107 +1,621 @@
 {
-  "description": "Deterministic third-party-agent-style eval tasks. Each task is a natural-language request plus the exact MCP tool calls a correct agent must make (tool choice + valid arguments + recovery from structured errors). run_evals.py drives a real MCP stdio server and checks results; any CLI/MCP surface drift fails this gate.",
-  "tasks": [
+ "description": "Deterministic third-party-agent-style eval tasks. Each task is a natural-language request plus the exact MCP tool calls a correct agent must make (tool choice + valid arguments + recovery from structured errors). run_evals.py drives a real MCP stdio server and checks results; any CLI/MCP surface drift fails this gate.",
+ "tasks": [
+  {
+   "id": "generate-house",
+   "prompt": "Generate a deterministic medieval house 28x24, 3 stories, seed 42, saved to house.mcstructure.",
+   "calls": [
     {
-      "id": "generate-house",
-      "prompt": "Generate a deterministic medieval house 28x24, 3 stories, seed 42, saved to house.mcstructure.",
-      "calls": [
-        {"tool": "forge_new", "args": {"generator": "medieval-house", "width": 28, "depth": 24, "stories": 3, "seed": 42, "out": "eval_house.mcstructure"},
-         "expect": {"size": [28, 29, 24], "file_exists": "eval_house.mcstructure"}}
-      ]
-    },
-    {
-      "id": "inspect-and-check",
-      "prompt": "Inspect eval_house.mcstructure and run the full structural check on it.",
-      "calls": [
-        {"tool": "forge_inspect", "args": {"path": "eval_house.mcstructure"},
-         "expect": {"palette_count_gt": 10, "validation_errors": []}},
-        {"tool": "forge_check", "args": {"path": "eval_house.mcstructure"},
-         "expect": {"ok": true, "floating_clusters": 0, "has_bounding_box": true}}
-      ]
-    },
-    {
-      "id": "render-preview",
-      "prompt": "Render an isometric PNG preview of eval_house.mcstructure to preview.png with tile 8.",
-      "calls": [
-        {"tool": "forge_render", "args": {"path": "eval_house.mcstructure", "out": "preview.png", "tile": 8},
-         "expect": {"file_exists": "preview.png", "width_gt": 0, "height_gt": 0}}
-      ]
-    },
-    {
-      "id": "export-versions",
-      "prompt": "Export eval_house.mcstructure as format v1 uncompressed and as v2 compressed.",
-      "calls": [
-        {"tool": "forge_export", "args": {"input": "eval_house.mcstructure", "out": "v1.mcstructure", "format_version": 1, "compression": 0},
-         "expect": {"format_version": 1, "file_exists": "v1.mcstructure"}},
-        {"tool": "forge_export", "args": {"input": "eval_house.mcstructure", "out": "v2c1.mcstructure", "format_version": 2, "compression": 1},
-         "expect": {"compression": 1, "file_exists": "v2c1.mcstructure"}}
-      ]
-    },
-    {
-      "id": "batch-edit-dry-run-then-apply",
-      "prompt": "Set cell (0,0,0) to gold and fill a 3x1x3 stone pad at (1,0,1); first dry-run, then apply to edited.mcstructure.",
-      "calls": [
-        {"tool": "forge_batch", "args": {"ops": [{"op": "set", "x": 0, "y": 0, "z": 0, "block": "minecraft:gold_block"},
-                                                  {"op": "fill", "min": [1, 0, 1], "max": [3, 0, 3], "block": "minecraft:stone"}],
-                                         "input": "eval_house.mcstructure", "out": "dry.mcstructure", "dry_run": true},
-         "expect": {"applied": 2, "dry_run": true, "file_absent": "dry.mcstructure"}},
-        {"tool": "forge_batch", "args": {"ops": [{"op": "set", "x": 0, "y": 0, "z": 0, "block": "minecraft:gold_block"},
-                                                  {"op": "fill", "min": [1, 0, 1], "max": [3, 0, 3], "block": "minecraft:stone"}],
-                                         "input": "eval_house.mcstructure", "out": "edited.mcstructure"},
-         "expect": {"applied": 2, "file_exists": "edited.mcstructure"}}
-      ]
-    },
-    {
-      "id": "rotate",
-      "prompt": "Rotate edited.mcstructure 90 degrees into rot.mcstructure.",
-      "calls": [
-        {"tool": "forge_transform", "args": {"path": "edited.mcstructure", "kind": "rot90", "out": "rot.mcstructure"},
-         "expect": {"kind": "rot90", "swapped": true, "file_exists": "rot.mcstructure"}}
-      ]
-    },
-    {
-      "id": "validate-block-recovery",
-      "prompt": "Check whether 'minecraft:oak_log' with pillar_axis=x is a valid block, and whether 'minecraft:fake_block' is valid.",
-      "calls": [
-        {"tool": "forge_validate_block", "args": {"block": "minecraft:oak_log", "states": {"pillar_axis": "x"}},
-         "expect": {"valid": true}},
-        {"tool": "forge_validate_block", "args": {"block": "minecraft:fake_block"},
-         "expect": {"valid": false, "error_code": "unknown_block"}}
-      ]
-    },
-    {
-      "id": "structured-error-recovery",
-      "prompt": "Try to rotate with kind 'rot45' (invalid), then recover by rotating with kind 'rot180'.",
-      "calls": [
-        {"tool": "forge_transform", "args": {"path": "eval_house.mcstructure", "kind": "rot45", "out": "nope.mcstructure"},
-         "expect": {"rpc_error": -32602, "data_code": "invalid_args", "file_absent": "nope.mcstructure"}},
-        {"tool": "forge_transform", "args": {"path": "eval_house.mcstructure", "kind": "rot180", "out": "r180.mcstructure"},
-         "expect": {"kind": "rot180", "file_exists": "r180.mcstructure"}}
-      ]
-    },
-    {
-      "id": "unknown-tool-recovery",
-      "prompt": "Call a tool named 'forge_dance' (does not exist), then list tools and call forge_check successfully.",
-      "calls": [
-        {"tool": "forge_dance", "args": {}, "expect": {"rpc_error": -32601}},
-        {"tool": "forge_check", "args": {"path": "eval_house.mcstructure"}, "expect": {"ok": true}}
-      ]
-    },
-    {
-      "id": "session-flow",
-      "prompt": "Import eval_house.mcstructure into the session, check session status, undo, redo, and save compressed.",
-      "calls": [
-        {"tool": "forge_import", "args": {"path": "eval_house.mcstructure", "session": "eval_session.mcstructure"},
-         "expect": {"size": [28, 29, 24]}},
-        {"tool": "forge_session", "args": {"action": "status", "session": "eval_session.mcstructure"},
-         "expect": {"exists": true, "undo_depth_gte": 1}},
-        {"tool": "forge_session", "args": {"action": "undo", "session": "eval_session.mcstructure"},
-         "expect": {"undone": true}},
-        {"tool": "forge_session", "args": {"action": "redo", "session": "eval_session.mcstructure"},
-         "expect": {"redone": true}},
-        {"tool": "forge_session", "args": {"action": "save", "session": "eval_session.mcstructure", "out": "saved.mcstructure", "compression": 1},
-         "expect": {"file_exists": "saved.mcstructure"}}
-      ]
+     "tool": "forge_new",
+     "args": {
+      "generator": "medieval-house",
+      "width": 28,
+      "depth": 24,
+      "stories": 3,
+      "seed": 42,
+      "out": "eval_house.mcstructure"
+     },
+     "expect": {
+      "size": [
+       28,
+       29,
+       24
+      ],
+      "file_exists": "eval_house.mcstructure"
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "inspect-and-check",
+   "prompt": "Inspect eval_house.mcstructure and run the full structural check on it.",
+   "calls": [
+    {
+     "tool": "forge_inspect",
+     "args": {
+      "path": "eval_house.mcstructure"
+     },
+     "expect": {
+      "palette_count_gt": 10,
+      "validation_errors": []
+     }
+    },
+    {
+     "tool": "forge_check",
+     "args": {
+      "path": "eval_house.mcstructure"
+     },
+     "expect": {
+      "ok": true,
+      "floating_clusters": 0,
+      "has_bounding_box": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "render-preview",
+   "prompt": "Render an isometric PNG preview of eval_house.mcstructure to preview.png with tile 8.",
+   "calls": [
+    {
+     "tool": "forge_render",
+     "args": {
+      "path": "eval_house.mcstructure",
+      "out": "preview.png",
+      "tile": 8
+     },
+     "expect": {
+      "file_exists": "preview.png",
+      "width_gt": 0,
+      "height_gt": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "export-versions",
+   "prompt": "Export eval_house.mcstructure as format v1 uncompressed and as v2 compressed.",
+   "calls": [
+    {
+     "tool": "forge_export",
+     "args": {
+      "input": "eval_house.mcstructure",
+      "out": "v1.mcstructure",
+      "format_version": 1,
+      "compression": 0
+     },
+     "expect": {
+      "format_version": 1,
+      "file_exists": "v1.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_export",
+     "args": {
+      "input": "eval_house.mcstructure",
+      "out": "v2c1.mcstructure",
+      "format_version": 2,
+      "compression": 1
+     },
+     "expect": {
+      "compression": 1,
+      "file_exists": "v2c1.mcstructure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "batch-edit-dry-run-then-apply",
+   "prompt": "Set cell (0,0,0) to gold and fill a 3x1x3 stone pad at (1,0,1); first dry-run, then apply to edited.mcstructure.",
+   "calls": [
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "set",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "minecraft:gold_block"
+       },
+       {
+        "op": "fill",
+        "min": [
+         1,
+         0,
+         1
+        ],
+        "max": [
+         3,
+         0,
+         3
+        ],
+        "block": "minecraft:stone"
+       }
+      ],
+      "input": "eval_house.mcstructure",
+      "out": "dry.mcstructure",
+      "dry_run": true
+     },
+     "expect": {
+      "applied": 2,
+      "dry_run": true,
+      "file_absent": "dry.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "set",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "minecraft:gold_block"
+       },
+       {
+        "op": "fill",
+        "min": [
+         1,
+         0,
+         1
+        ],
+        "max": [
+         3,
+         0,
+         3
+        ],
+        "block": "minecraft:stone"
+       }
+      ],
+      "input": "eval_house.mcstructure",
+      "out": "edited.mcstructure"
+     },
+     "expect": {
+      "applied": 2,
+      "file_exists": "edited.mcstructure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rotate",
+   "prompt": "Rotate edited.mcstructure 90 degrees into rot.mcstructure.",
+   "calls": [
+    {
+     "tool": "forge_transform",
+     "args": {
+      "path": "edited.mcstructure",
+      "kind": "rot90",
+      "out": "rot.mcstructure"
+     },
+     "expect": {
+      "kind": "rot90",
+      "swapped": true,
+      "file_exists": "rot.mcstructure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "validate-block-recovery",
+   "prompt": "Check whether 'minecraft:oak_log' with pillar_axis=x is a valid block, and whether 'minecraft:fake_block' is valid.",
+   "calls": [
+    {
+     "tool": "forge_validate_block",
+     "args": {
+      "block": "minecraft:oak_log",
+      "states": {
+       "pillar_axis": "x"
+      }
+     },
+     "expect": {
+      "valid": true
+     }
+    },
+    {
+     "tool": "forge_validate_block",
+     "args": {
+      "block": "minecraft:fake_block"
+     },
+     "expect": {
+      "valid": false,
+      "error_code": "unknown_block"
+     }
+    }
+   ]
+  },
+  {
+   "id": "structured-error-recovery",
+   "prompt": "Try to rotate with kind 'rot45' (invalid), then recover by rotating with kind 'rot180'.",
+   "calls": [
+    {
+     "tool": "forge_transform",
+     "args": {
+      "path": "eval_house.mcstructure",
+      "kind": "rot45",
+      "out": "nope.mcstructure"
+     },
+     "expect": {
+      "rpc_error": -32602,
+      "data_code": "invalid_args",
+      "file_absent": "nope.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_transform",
+     "args": {
+      "path": "eval_house.mcstructure",
+      "kind": "rot180",
+      "out": "r180.mcstructure"
+     },
+     "expect": {
+      "kind": "rot180",
+      "file_exists": "r180.mcstructure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "unknown-tool-recovery",
+   "prompt": "Call a tool named 'forge_dance' (does not exist), then list tools and call forge_check successfully.",
+   "calls": [
+    {
+     "tool": "forge_dance",
+     "args": {},
+     "expect": {
+      "rpc_error": -32601
+     }
+    },
+    {
+     "tool": "forge_check",
+     "args": {
+      "path": "eval_house.mcstructure"
+     },
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "session-flow",
+   "prompt": "Import eval_house.mcstructure into the session, check session status, undo, redo, and save compressed.",
+   "calls": [
+    {
+     "tool": "forge_import",
+     "args": {
+      "path": "eval_house.mcstructure",
+      "session": "eval_session.mcstructure"
+     },
+     "expect": {
+      "size": [
+       28,
+       29,
+       24
+      ]
+     }
+    },
+    {
+     "tool": "forge_session",
+     "args": {
+      "action": "status",
+      "session": "eval_session.mcstructure"
+     },
+     "expect": {
+      "exists": true,
+      "undo_depth_gte": 1
+     }
+    },
+    {
+     "tool": "forge_session",
+     "args": {
+      "action": "undo",
+      "session": "eval_session.mcstructure"
+     },
+     "expect": {
+      "undone": true
+     }
+    },
+    {
+     "tool": "forge_session",
+     "args": {
+      "action": "redo",
+      "session": "eval_session.mcstructure"
+     },
+     "expect": {
+      "redone": true
+     }
+    },
+    {
+     "tool": "forge_session",
+     "args": {
+      "action": "save",
+      "session": "eval_session.mcstructure",
+      "out": "saved.mcstructure",
+      "compression": 1
+     },
+     "expect": {
+      "file_exists": "saved.mcstructure"
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-select-copy-paste",
+   "prompt": "Build a small base, select a region, copy it, and paste it offset \u2014 all via MCP editor tools.",
+   "calls": [
+    {
+     "tool": "forge_new",
+     "args": {
+      "generator": "timber-frame",
+      "width": 24,
+      "depth": 20,
+      "out": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_import",
+     "args": {
+      "path": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "fill",
+        "min": [
+         2,
+         2,
+         2
+        ],
+        "max": [
+         6,
+         6,
+         6
+        ],
+        "block": "minecraft:stone"
+       }
+      ]
+     }
+    },
+    {
+     "tool": "forge_select",
+     "args": {
+      "shape": "box",
+      "min": [
+       2,
+       2,
+       2
+      ],
+      "max": [
+       5,
+       5,
+       5
+      ]
+     },
+     "expect": {
+      "selection.volume": 64
+     }
+    },
+    {
+     "tool": "forge_copy",
+     "args": {}
+    },
+    {
+     "tool": "forge_paste",
+     "args": {
+      "at": [
+       10,
+       2,
+       2
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-layers-lock-recovery",
+   "prompt": "Lock a layer, verify a mutation is rejected with a structured error, then unlock and retry.",
+   "calls": [
+    {
+     "tool": "forge_new",
+     "args": {
+      "generator": "timber-frame",
+      "width": 24,
+      "depth": 20,
+      "out": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_import",
+     "args": {
+      "path": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_layers",
+     "args": {
+      "action": "add",
+      "name": "walls"
+     }
+    },
+    {
+     "tool": "forge_layers",
+     "args": {
+      "action": "select",
+      "name": "walls"
+     }
+    },
+    {
+     "tool": "forge_layers",
+     "args": {
+      "action": "lock",
+      "name": "walls"
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "set",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "minecraft:stone"
+       }
+      ]
+     },
+     "expect": {
+      "error_code": "layer_locked"
+     }
+    },
+    {
+     "tool": "forge_layers",
+     "args": {
+      "action": "unlock",
+      "name": "walls"
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "set",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "minecraft:stone"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-dry-run-and-rollback",
+   "prompt": "Dry-run a batch, then apply a batch whose second op fails and confirm rollback.",
+   "calls": [
+    {
+     "tool": "forge_new",
+     "args": {
+      "generator": "timber-frame",
+      "width": 24,
+      "depth": 20,
+      "out": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_import",
+     "args": {
+      "path": "s.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "fill",
+        "min": [
+         1,
+         1,
+         1
+        ],
+        "max": [
+         3,
+         3,
+         3
+        ],
+        "block": "minecraft:gold_block"
+       }
+      ],
+      "dry_run": true
+     },
+     "expect": {
+      "dry_run": true,
+      "applied": 1
+     }
+    },
+    {
+     "tool": "forge_batch",
+     "args": {
+      "ops": [
+       {
+        "op": "fill",
+        "min": [
+         4,
+         4,
+         4
+        ],
+        "max": [
+         6,
+         6,
+         6
+        ],
+        "block": "minecraft:glass"
+       },
+       {
+        "op": "set",
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "block": "minecraft:nope"
+       }
+      ]
+     },
+     "expect": {
+      "error_code": "unknown_block"
+     }
+    }
+   ]
+  },
+  {
+   "id": "structural-ops-region",
+   "prompt": "Rotate a region and trim the build to its content bounds via MCP.",
+   "calls": [
+    {
+     "tool": "forge_new",
+     "args": {
+      "generator": "barn",
+      "width": 22,
+      "depth": 12,
+      "out": "b.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_import",
+     "args": {
+      "path": "b.mcstructure"
+     }
+    },
+    {
+     "tool": "forge_transform_region",
+     "args": {
+      "kind": "rot180",
+      "min": [
+       4,
+       2,
+       3
+      ],
+      "max": [
+       17,
+       9,
+       8
+      ]
+     }
+    },
+    {
+     "tool": "forge_trim_air",
+     "args": {}
+    }
+   ]
+  }
+ ]
 }

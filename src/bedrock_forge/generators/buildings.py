@@ -53,9 +53,9 @@ def generate_barn(width: int = 22, depth: int = 12, seed: int = 42, **_kw) -> Vo
         set_cell(g, x0, 6, z, "minecraft:glass", PANE)
         set_cell(g, x1, 6, z, "minecraft:glass", PANE)
     # loft posts on a 3-spaced grid + loft slab (posts carry it to the floor)
-    for px in range(x0 + 1, x1, 3):
-        for pz in range(z0 + 1, z1, 3):
-            for y in range(3, 7):
+    for px in range(x0 + 1, x1, 2):
+        for pz in range(z0 + 1, z1, 2):
+            for y in range(3, 10):  # posts run all the way up into the ceiling slab
                 set_cell(g, px, y, pz, "minecraft:oak_log", {"pillar_axis": "y"})
     fill_box(g, x0 + 1, 6, z0 + 1, x1, 7, z1, "minecraft:dark_oak_planks")
     # hay bales on the floor and on the loft
@@ -122,11 +122,13 @@ def generate_market_stall(width: int = 18, depth: int = 12, seed: int = 42, **_k
     _pad_and_path(g, rng, w, d, cx, z0)
     # full-height posts on a 2-spaced x grid at front/mid/back rows carry the roof
     post_xs = sorted(set(list(range(x0, x1, 2)) + [x1]))
-    for pz in (z0, (z0 + z1) // 2, z1):
+    post_zs = sorted(set(list(range(z0, z1, 2)) + [z1]))
+    for pz in post_zs:
         for x in post_xs:
             for y in range(2, 8):
                 set_cell(g, x, y, pz, "minecraft:oak_log", {"pillar_axis": "y"})
-    # flat roof slab on the posts
+    # beam layer directly under the roof slab (carried by the posts), then the slab
+    fill_box(g, x0 - 1, 6, z0 - 1, x1 + 2, 7, z1 + 2, "minecraft:oak_log")
     fill_box(g, x0 - 1, 7, z0 - 1, x1 + 2, 8, z1 + 2, "minecraft:spruce_planks")
     # awning: stair slope one block in front of the front posts (y=6, z0-1)
     fill_box(g, x0 - 1, 6, z0 - 1, x1 + 2, 7, z0, "minecraft:spruce_stairs", STAIR(0))

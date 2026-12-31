@@ -27,6 +27,24 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phases 4-5: interop, paths, offline verify, explain (2026-12-31)
+
+- New read-only command `explain [PATH]` + MCP tool `forge_explain`
+  (31 tools total): structural failures reported with per-problem remediation
+  suggestions (`remediation` added to `check_structure` reports).
+- Versioned recipe schema enforced: `version` must be 1; future versions
+  rejected with `unsupported_version` before any file is written.
+- Hardened generators: barn/lighthouse/market-stall/stair-run now pass all
+  hard gates (0 floats, 0 validation errors) across the full parameter sweep
+  (8..256 width/depth incl. CLI/MCP defaults 46x38).
+- Tests: `tests/test_editor_phase45.py` — format round-trips (v8/v10,
+  zlib), schem v2/v3 import, bbmodel export, path-traversal rejection on
+  every file-accepting command, untrusted-input no-panic (structured errors),
+  socket-blocked offline verify, explain remediation, empty/degenerate
+  builds, MCP forge_explain. Evals extended to 14 tasks (editor copy/paste,
+  layer lock recovery, batch dry-run + rollback, region ops) — 14/14.
+  Full suite 217 passed; smoke offline OK.
+
 ### Editor expansion Phase 3: generators and curated examples (2026-12-31)
 
 - +4 composable generators (`barn`, `lighthouse`, `market-stall`, `stair-run`)

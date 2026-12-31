@@ -31,6 +31,7 @@ class RecipeError(ValueError):
 
 _REQUIRED = {"name", "steps"}
 _KNOWN = {"name", "version", "bedrock_version", "seed", "steps", "export"}
+SUPPORTED_RECIPE_VERSIONS = {1}  # versioned schema: unknown versions rejected
 
 
 def load_recipe(path: str | Path) -> dict[str, Any]:
@@ -47,6 +48,11 @@ def load_recipe(path: str | Path) -> dict[str, Any]:
     for k in _REQUIRED:
         if k not in doc:
             raise RecipeError("missing_field", f"recipe is missing required field {k!r}")
+    ver = doc.get("version", 1)
+    if not isinstance(ver, int) or ver not in SUPPORTED_RECIPE_VERSIONS:
+        raise RecipeError("unsupported_version",
+                          f"recipe schema version {ver!r} not supported "
+                          f"(supported: {sorted(SUPPORTED_RECIPE_VERSIONS)})")
     if not isinstance(doc["name"], str) or not doc["name"]:
         raise RecipeError("bad_field_type", "'name' must be a non-empty string")
     if not isinstance(doc["steps"], list) or not doc["steps"]:

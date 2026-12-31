@@ -43,7 +43,13 @@ def _check(expect: dict, resp: dict, workdir: Path) -> list[str]:
                 errors.append(f"expected data code {expect['data_code']}, got {dc}")
     else:
         if "error" in resp:
-            errors.append(f"unexpected error: {resp['error']}")
+            # structured tool error: check the app code in error.data.code
+            err = resp["error"]
+            want_code = expect.get("error_code")
+            got = err.get("data", {}).get("code") if isinstance(err.get("data"), dict) else err.get("code")
+            if want_code is not None and got == want_code:
+                return errors  # expected structured error, matched
+            errors.append(f"unexpected error: {err}")
             return errors
         result = json.loads(resp["result"]["content"][0]["text"])
         for key, want in expect.items():
@@ -68,8 +74,17 @@ def _check(expect: dict, resp: dict, workdir: Path) -> list[str]:
                 if result.get("bounding_box") is None:
                     errors.append("bounding_box missing")
             elif key == "error_code":
-                if result.get("error", {}).get("code") != want:
-                    errors.append(f"error code {result.get('error')} != {want}")
+                err = result.get("error", {})
+                # MCP tool errors carry the app code in error.data.code
+                got = err.get("data", {}).get("code") if isinstance(err.get("data"), dict) else err.get("code")
+                if got != want:
+                    errors.append(f"error code {err} (data.code={got}) != {want}")
+            elif "." in key:
+                node = result
+                for part in key.split("."):
+                    node = node.get(part) if isinstance(node, dict) else None
+                if node != want:
+                    errors.append(f"{key}: got {node!r}, want {want!r}")
             else:
                 if result.get(key) != want:
                     errors.append(f"{key}: got {result.get(key)!r}, want {want!r}")
@@ -94,7 +109,7 @@ def main() -> int:
         assert "result" in init, init
         tools = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "tools/list"})
         tool_names = {t["name"] for t in tools["result"]["tools"]}
-        assert len(tool_names) == 30, tool_names  # M5: 12; Phase 1: +10 editor; Phase 2: +8 structural
+        assert len(tool_names) == 31, tool_names  # M5: 12; Phase 1: +10 editor; Phase 2: +8 structural; Phase 5: +forge_explain
 
         rid = 1
         for task in TASKS["tasks"]:

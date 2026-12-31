@@ -75,6 +75,15 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "forge_explain",
+        "description": "Read: explain structural check failures and suggest remediation (read-only; never changes the build).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
         "name": "forge_connectors",
         "description": "Read: list and validate jigsaw/structure_block connectors (block-entity NBT preserved through transforms).",
         "inputSchema": {
@@ -602,6 +611,16 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         from . import checks
         grid = mcstructure.load(_str_arg(args, "path"))
         return checks.check_structure(grid)
+
+    if name == "forge_explain":
+        from . import checks
+        grid = mcstructure.load(_str_arg(args, "path"))
+        rep = checks.check_structure(grid)
+        return {"ok": rep["ok"], "remediation": rep["remediation"],
+                "floating_clusters": rep["floating_clusters"],
+                "validation_errors": rep["validation_errors"],
+                "door_clearance_problems": rep["door_clearance_problems"],
+                "connector_problems": rep["connector_problems"]}
 
     if name == "forge_connectors":
         from .connectors import find_connectors, validate_connectors

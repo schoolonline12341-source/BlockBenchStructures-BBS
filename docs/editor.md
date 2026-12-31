@@ -113,3 +113,20 @@ executor; grid-mutating ones respect the layer lock.
 Region transforms are bounded: region volume ≤ 1,000,000 cells
 (`region_too_large`), grids ≤ 512 per axis (`bad_size`), distribute count
 2..64, batches ≤ 10,000 ops (`batch_too_large`).
+
+## Phase 4/5 additions (2026-12-31)
+
+- `explain [PATH] [--json]` — read-only: reports structural check failures
+  (validation errors, floating clusters, door clearance, connector problems)
+  with actionable remediation suggestions per problem class. Also exposed as
+  MCP tool `forge_explain` (31 tools total).
+- `checks.check_structure()` now includes a `remediation` list in its report.
+- Recipe schema is versioned: `version` must be 1 (unknown versions rejected
+  with `unsupported_version` before anything is written).
+- Format interop verified: `.mcstructure` format_version 1 (v8, uncompressed)
+  and 2 (v10, uncompressed/zlib) round-trip byte-identical; Sponge `.schem`
+  v2/v3 import; `.bbmodel` export. All paths workspace-confined
+  (`path_traversal` errors); malformed/untrusted inputs always produce
+  structured JSON errors, never a traceback.
+- Offline guarantee test: full CLI flow (new/check/explain/score/export/
+  render/recipe/validate-block/version) passes with sockets disabled.

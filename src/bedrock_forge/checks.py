@@ -122,7 +122,7 @@ def check_structure(grid: VoxelGrid, catalog: dict | None = None) -> dict:
     conn_problems = validate_connectors(grid)
     b = bounds(grid)
     h = histogram(grid)
-    return {
+    report = {
         "ok": not errs and not floats and not conn_problems,
         "validation_errors": [e.to_dict() for e in errs],
         "floating_clusters": len(floats),
@@ -135,6 +135,44 @@ def check_structure(grid: VoxelGrid, catalog: dict | None = None) -> dict:
         **b,
         **h,
     }
+    report["remediation"] = remediation(report)
+    return report
+
+
+def remediation(report: dict) -> list[dict]:
+    """Actionable, non-mutating suggestions for each class of check failure
+    (used by `check`/`explain` and MCP forge_check)."""
+    out: list[dict] = []
+    for e in report.get("validation_errors", []):
+        block = e.get("block", "?")
+        if e.get("code") == "unknown_state":
+            out.append({"problem": "invalid_block_state", "block": block,
+                        "remediation": f"remove or correct state {e.get('state')!r} on {block}; "
+                                       "run `validate-block {block}` to list valid states"})
+        else:
+            out.append({"problem": "invalid_block", "block": block,
+                        "remediation": f"replace {block} with a catalog block: "
+                                       f"`validate-block minecraft:<id>`"})
+    if report.get("floating_clusters"):
+        out.append({"problem": "floating_clusters", "count": report["floating_clusters"],
+                    "remediation": "add support columns under the cluster, overlap the roof slab "
+                                   "with the top wall ring, or run `trim-air`/`crop` to remove "
+                                   "unsupported overhangs; cells: "
+                                   f"{report.get('floating_cells')}"})
+    if report.get("door_clearance_problems"):
+        out.append({"problem": "door_clearance", "count": len(report["door_clearance_problems"]),
+                    "remediation": "clear >=2 air cells in front of each door (both sides) and "
+                                   "headroom above the upper half; move or rotate the door"})
+    if report.get("connector_problems"):
+        out.append({"problem": "connector_problems", "count": len(report["connector_problems"]),
+                    "remediation": "give each jigsaw/structure_block an 'id' matching "
+                                   "^[a-z0-9_.-]+:[a-z0-9_./-]+$ and valid pool/target names"})
+    if report.get("filled", 1) == 0:
+        out.append({"problem": "empty_build",
+                    "remediation": "generate a structure (`new <generator>`) or apply a recipe"})
+    if not out and report.get("ok"):
+        out.append({"problem": "none", "remediation": "all structural checks pass"})
+    return out
 
 
 def compare(ga: VoxelGrid, gb: VoxelGrid) -> dict:
@@ -153,4 +191,5 @@ def compare(ga: VoxelGrid, gb: VoxelGrid) -> dict:
 
 
 __all__ = ["bounds", "histogram", "door_clearance", "enclosed_interior",
+            "remediation",
            "check_structure", "compare"]
