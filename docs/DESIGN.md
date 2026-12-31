@@ -13,4 +13,11 @@
 
 ## Implementation Choice
 
-Python-first (`>=3.10`, `click`, `Pillow`) was chosen because no Rust toolchain (`cargo`/`rustc`) is present in this environment. A Rust/PyO3 split for the NBT/codec hot path remains a clean future optimization if profiling warrants it.
+Single-language Python core (`>=3.10`, `click`, `Pillow`), justified by
+**measurement**, not by taste or by a missing toolchain: see `ARCHITECTURE.md`
+for the benchmark table (house pipeline ≈ 0.25 s / 38 MiB peak; the measured
+bottleneck is dense list storage + per-int NBT packing at very large volumes,
+not Python-level logic). A Rust core is blocked in this environment (no
+`cargo`/`rustc`, and the network allowlist excludes rustup/crates.io); the
+migration plan and its trigger are documented in `ARCHITECTURE.md` and require
+explicit user sign-off.
