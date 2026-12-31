@@ -8,7 +8,7 @@ version that changes a public contract.
 
 ### Closeout (C1–C5, 2026-12-31)
 
-- **C1:** CI green on all 10 jobs (run 52900558937): standard
+- **C1:** CI green on all 10 jobs (run 52901626335): standard
   `dtolnay/rust-toolchain` on ubuntu/macos/windows; committed
   `.cargo/config.toml` (zigcc) removed; Linux/macOS link system zlib,
   Windows uses vendored pure-Rust `miniz_oxide` + `adler2` shim
@@ -26,6 +26,14 @@ version that changes a public contract.
 - **C5:** ADR-004 — Rust `forge-core` is the single engine of record; the
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
+
+### Final sign-off deviations fixed (2026-12-31)
+
+- `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`
+  are now real CI gates on every matrix job (rustfmt/clippy components via
+  `dtolnay/rust-toolchain@stable`); the codebase was formatted and
+  clippy-fixed by a one-shot runner job. `TEST.md`/`CHANGELOG.md` cite the
+  newest green run 52901626335.
 
 ### Added
 - CLI-Anything harness layout: `cli_anything.bedrock_forge` package with the

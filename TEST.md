@@ -48,7 +48,7 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 `cargo test --release`, per-file `pytest` steps + one full-suite step,
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
 `SKILL.md` copies. Latest green run (all 10 jobs success, every gate
-executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52900558937
+executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52901626335
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
@@ -56,14 +56,15 @@ Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 default). The sandbox-only `zigcc` linker lives only in
 `scripts/build_rust_core.sh` as an env var.
 
-## Rust lint/format (maintainer-local)
+## Rust lint/format (CI gates)
 
-CI gates on `cargo build`/`cargo test` on all platforms. `cargo fmt --check`
-and `cargo clippy --all-targets -- -D warnings` are maintainer-local (full
-rustup toolchain with the rustfmt/clippy components):
+CI gates on `cargo build --release`, `cargo fmt --all --check` and
+`cargo clippy --all-targets -- -D warnings` (rustfmt/clippy components via
+`dtolnay/rust-toolchain@stable`) on every matrix job, plus `cargo test
+--release`. Maintainers with a local toolchain run the same:
 
 ```sh
 rustup component add rustfmt clippy
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 ```
