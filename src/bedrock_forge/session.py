@@ -19,6 +19,7 @@ from typing import Any
 from . import mcstructure, primitives
 from .build import fill_box, replace_region, set_cell
 from .catalog import CatalogError, load_catalog, validate_block
+from . import editor as editor_mod
 from .editor import (
     Clipboard,
     EditorError,
@@ -27,7 +28,7 @@ from .editor import (
     Shape,
     grow_grid,
 )
-from .io_utils import atomic_write_bytes, safe_join
+from .io_utils import PathTraversalError, atomic_write_bytes, safe_join
 from .model import VoxelGrid
 
 
@@ -201,14 +202,41 @@ _OP_SCHEMA: dict[str, dict] = {
     "layers-lock": {"required": {"name": lambda v: isinstance(v, str)},
                     "optional": {"locked": lambda v: isinstance(v, bool)}},
     "layers-delete": {"required": {"name": lambda v: isinstance(v, str)}, "optional": {}},
+    # --- Phase 2 structural ops ---------------------------------------------
+    "snap": {"required": {"min": _is_vec3, "max": _is_vec3}, "optional": {}},
+    "align": {"required": {"axis": lambda v: v in ("x", "y", "z"),
+                           "edge": lambda v: v in ("min", "max", "center"),
+                           "to": _is_int},
+              "optional": {"resize": lambda v: isinstance(v, bool)}},
+    "distribute": {"required": {"axis": lambda v: v in ("x", "y", "z"),
+                                "count": lambda v: _is_int(v) and 2 <= v <= 64,
+                                "from": _is_int, "to": _is_int},
+                   "optional": {"resize": lambda v: isinstance(v, bool)}},
+    "rotate-region": {"required": {"kind": lambda v: v in _TRANSFORM_KINDS,
+                                   "min": _is_vec3, "max": _is_vec3},
+                      "optional": {"pivot": _is_vec3, "resize": lambda v: isinstance(v, bool)}},
+    "mirror-region": {"required": {"axis": lambda v: v in ("x", "z"),
+                                   "min": _is_vec3, "max": _is_vec3},
+                      "optional": {"pivot": _is_vec3, "resize": lambda v: isinstance(v, bool)}},
+    "join": {"required": {"path": lambda v: isinstance(v, str), "at": _is_vec3},
+             "optional": {"resize": lambda v: isinstance(v, bool)}},
+    "crop": {"required": {}, "optional": {"min": _is_vec3, "max": _is_vec3}},
+    "pad": {"required": {"margin": lambda v: (_is_int(v) and v >= 0) or
+                                           (_is_vec3(v) and all(c >= 0 for c in v))},
+            "optional": {}},
+    "offset": {"required": {"delta": _is_vec3},
+               "optional": {"resize": lambda v: isinstance(v, bool)}},
+    "trim-air": {"required": {}, "optional": {}},
 }
+
+MAX_BATCH_OPS = 10_000
 
 # Ops that mutate grid cells (rejected with layer_locked when the active
 # layer is locked). Everything else in _OP_SCHEMA except the editor ops below.
 _EDITOR_ONLY_OPS = {
     "select-box", "select-sphere", "select-cylinder", "select-plane", "select-clear",
     "clipboard-copy", "layers-add", "layers-rename", "layers-select",
-    "layers-toggle", "layers-lock", "layers-delete",
+    "layers-toggle", "layers-lock", "layers-delete", "snap",
 }
 _GRID_MUTATING_EDITOR_OPS = {"clipboard-cut", "erase-selection", "paste", "duplicate", "move-selection"}
 
@@ -308,6 +336,9 @@ class Session:
         """
         if not isinstance(ops, list):
             raise BatchError("invalid_ops", "Batch must be a JSON array of operations.")
+        if len(ops) > MAX_BATCH_OPS:
+            raise BatchError("batch_too_large",
+                             f"batch has {len(ops)} ops > limit {MAX_BATCH_OPS}")
         # Phase 1: validate every op against the typed schema (no mutation).
         kinds = [validate_op(op, idx) for idx, op in enumerate(ops)]
 
@@ -610,8 +641,89 @@ class Session:
                 elif kind == "layers-delete":
                     editor_work.layers.delete(op["name"])
                     applied += 1
+
+                # --- Phase 2 structural ops ------------------------------------
+                elif kind == "snap":
+                    lo, hi = op["min"], op["max"]
+                    nlo = tuple(max(0, min(lo[i], hi[i])) for i in range(3))
+                    nhi = tuple(min(work.size[i] - 1, max(lo[i], hi[i])) for i in range(3))
+                    editor_work.selection = Selection([Shape.from_dict(
+                        {"kind": "box", "min": list(nlo), "max": list(nhi)})])
+                    applied += 1
+
+                elif kind == "align":
+                    if editor_work.clipboard is None or editor_work.clipboard.is_empty:
+                        raise BatchError("empty_clipboard", "clipboard is empty; copy first",
+                                         op_index=idx)
+                    b = editor_work.selection.bounds(work)
+                    other = b[0] if b is not None else editor_work.clipboard.origin
+                    at = editor_mod.align_at(editor_work.clipboard, op["axis"], op["edge"],
+                                             op["to"], other_axes_from=other)
+                    res = editor_work.clipboard.paste(work, at, resize=bool(op.get("resize", False)))
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "distribute":
+                    if editor_work.clipboard is None or editor_work.clipboard.is_empty:
+                        raise BatchError("empty_clipboard", "clipboard is empty; copy first",
+                                         op_index=idx)
+                    cb = editor_work.clipboard
+                    b = editor_work.selection.bounds(work)
+                    other = b[0] if b is not None else cb.origin
+                    ai = {"x": 0, "y": 1, "z": 2}[op["axis"]]
+                    positions = editor_mod.distribute_positions(op["axis"], op["count"],
+                                                                op["from"], op["to"])
+                    for pos in positions:
+                        at = list(other)
+                        at[ai] = pos
+                        res = cb.paste(work, tuple(at), resize=bool(op.get("resize", False)))
+                        work = res.pop("grid")
+                    applied += 1
+
+                elif kind in ("rotate-region", "mirror-region"):
+                    if kind == "rotate-region":
+                        tkind = op["kind"]
+                    else:
+                        tkind = "mirror_x" if op["axis"] == "x" else "mirror_z"
+                    res = editor_mod.transform_region(work, op["min"], op["max"], tkind,
+                                                     pivot=op.get("pivot"),
+                                                     resize=bool(op.get("resize", False)))
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "join":
+                    other_grid = mcstructure.load(str(safe_join(op["path"])))
+                    res = editor_mod.blit(work, other_grid, op["at"],
+                                          resize=bool(op.get("resize", False)))
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind in ("crop", "trim-air"):
+                    if "min" in op and "max" in op:
+                        lo, hi = op["min"], op["max"]
+                    else:
+                        b = editor_mod.content_bounds(work)
+                        if b is None:
+                            raise BatchError("nothing_to_crop", "grid has no filled cells",
+                                             op_index=idx)
+                        lo, hi = b
+                    res = editor_mod.crop(work, lo, hi)
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "pad":
+                    res = editor_mod.pad(work, op["margin"])
+                    work = res.pop("grid")
+                    applied += 1
+
+                elif kind == "offset":
+                    res = editor_mod.offset(work, op["delta"], resize=bool(op.get("resize", False)))
+                    work = res.pop("grid")
+                    applied += 1
         except BatchError:
             raise
+        except PathTraversalError as e:
+            raise BatchError("path_traversal", str(e), op_index=idx) from e
         except EditorError as e:
             raise BatchError(e.code, e.message, op_index=idx, extra=e.extra) from e
         except (KeyError, ValueError, IndexError, TypeError) as e:

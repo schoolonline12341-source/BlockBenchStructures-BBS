@@ -94,7 +94,7 @@ def main() -> int:
         assert "result" in init, init
         tools = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "tools/list"})
         tool_names = {t["name"] for t in tools["result"]["tools"]}
-        assert len(tool_names) == 22, tool_names  # M5: 12; Phase 1 editor tools: +10
+        assert len(tool_names) == 30, tool_names  # M5: 12; Phase 1: +10 editor; Phase 2: +8 structural
 
         rid = 1
         for task in TASKS["tasks"]:

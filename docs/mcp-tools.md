@@ -1,6 +1,6 @@
 # MCP tools
 
-Bedrock Forge exposes a curated **22-tool** MCP surface (12 core + 10 editor tools, Phase 1) over stdio JSON-RPC
+Bedrock Forge exposes a curated **30-tool** MCP surface (12 core + 10 editor tools Phase 1 + 8 structural tools Phase 2) over stdio JSON-RPC
 (protocol pinned to MCP SDK v1.x wire format, `protocolVersion: "2024-11-05"`).
 Run the server with:
 
@@ -43,6 +43,14 @@ same commit.
 | `forge_move` | **write** | Move selection to `at` or by `offset`. Args: `at`, `offset`, `session`. |
 | `forge_clipboard_info` | read | Clipboard origin, size, cell/entity counts, block histogram. Args: `session`. |
 | `forge_layers` | **write** | Manage layers. Args: `action` (`list`/`add`/`rename`/`select`/`toggle`/`lock`/`unlock`/`delete`, required), `name`, `from`, `to`, `session`. |
+| `forge_align` | **write** | Paste clipboard aligned by edge on an axis. Args: `axis`, `edge` (`min`/`max`/`center`), `to` (required), `resize`, `session`. |
+| `forge_distribute` | **write** | Paste clipboard `count` times (2..64) spaced from `from` to `to` on `axis`. Args: `axis`, `count`, `from`, `to` (required), `resize`, `session`. |
+| `forge_transform_region` | **write** | Rotate/mirror a box region about a pivot. Args: `kind` (`rot90`/`rot180`/`rot270`/`transpose`/`mirror_x`/`mirror_z`), `min`, `max` (required), `pivot`, `resize`, `session`. |
+| `forge_join` | **write** | Merge a `.mcstructure` at `at`. Args: `path`, `at` (required), `resize`, `session`. |
+| `forge_crop` | **write** | Crop to `min`/`max` (default content bounds). Args: `min`, `max`, `session`. |
+| `forge_trim_air` | **write** | Crop to content bounds. Args: `session`. |
+| `forge_pad` | **write** | Grow by `margin` (int or `[mx,my,mz]`). Args: `margin` (required), `session`. |
+| `forge_offset` | **write** | Shift content by `delta`. Args: `delta` (required), `resize`, `session`. |
 
 ## Error contract
 

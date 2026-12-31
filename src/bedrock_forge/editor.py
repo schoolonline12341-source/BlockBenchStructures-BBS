@@ -660,3 +660,327 @@ __all__ = [
     "EditorState", "grow_grid", "tag_to_json", "json_to_tag",
     "entry_to_json", "entry_from_json", "MAX_GRID_AXIS",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: advanced structural operations
+# ---------------------------------------------------------------------------
+
+MAX_REGION_CELLS = 1_000_000
+MAX_DISTRIBUTE = 64
+
+
+def coord_map(size: tuple[int, int, int], kind: str):
+    """Same mapping as :meth:`VoxelGrid._coord_map`, for arbitrary sizes."""
+    sx, sy, sz = size
+    if kind == "rot90":
+        return lambda x, y, z: (sz - 1 - z, y, x)
+    if kind == "rot180":
+        return lambda x, y, z: (sx - 1 - x, y, sz - 1 - z)
+    if kind == "rot270":
+        return lambda x, y, z: (z, y, sx - 1 - x)
+    if kind == "mirror_x":
+        return lambda x, y, z: (sx - 1 - x, y, z)
+    if kind == "mirror_z":
+        return lambda x, y, z: (x, y, sz - 1 - z)
+    if kind == "transpose":
+        return lambda x, y, z: (z, y, x)
+    if kind == "identity":
+        return lambda x, y, z: (x, y, z)
+    raise EditorError("bad_transform", f"unknown transform kind {kind!r}")
+
+
+def _check_region(lo, hi, grid: VoxelGrid) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    if not _vec3(lo) or not _vec3(hi):
+        raise EditorError("bad_coords", f"region min/max must be [x,y,z] ints, got {lo!r}/{hi!r}")
+    lo, hi = _norm_box(lo, hi)
+    vol = (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1)
+    if vol > MAX_REGION_CELLS:
+        raise EditorError("region_too_large",
+                          f"region {lo}..{hi} has {vol} cells > limit {MAX_REGION_CELLS}")
+    return lo, hi
+
+
+def extract_box(grid: VoxelGrid, lo, hi) -> tuple[VoxelGrid, tuple[int, int, int]]:
+    """Extract an inclusive box as a standalone grid (entries/bpd/entities)."""
+    lo, hi = _check_region(lo, hi, grid)
+    size = tuple(hi[i] - lo[i] + 1 for i in range(3))
+    sub = VoxelGrid.new(size)
+    for x in range(size[0]):
+        for y in range(size[1]):
+            for z in range(size[2]):
+                i = grid.index(lo[0] + x, lo[1] + y, lo[2] + z)
+                j = sub.index(x, y, z)
+                p, s = grid.primary[i], grid.secondary[i]
+                sub.primary[j] = sub.palette_lookup(grid.palette[p].copy()) if p >= 0 else -1
+                sub.secondary[j] = sub.palette_lookup(grid.palette[s].copy()) if s >= 0 else -1
+                if i in grid.block_position_data:
+                    sub.block_position_data[j] = {
+                        k: nbt.deep_copy_tag(v) for k, v in grid.block_position_data[i].items()}
+    for ent in grid.entities:
+        got = nbt.get_list(ent, "Pos")
+        if got is None or len(got[1]) < 3:
+            continue
+        ex, ey, ez = (float(t.value) for t in got[1][:3])
+        if lo[0] <= ex < lo[0] + size[0] and lo[1] <= ey < lo[1] + size[1] and lo[2] <= ez < lo[2] + size[2]:
+            ne = {k: nbt.deep_copy_tag(v) for k, v in ent.items()}
+            ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [nbt.double(ex - lo[0]), nbt.double(ey - lo[1]), nbt.double(ez - lo[2])])
+            sub.entities.append(ne)
+    return sub, lo
+
+
+def blit(grid: VoxelGrid, sub: VoxelGrid, at, resize: bool = False) -> dict:
+    """Write ``sub`` into ``grid`` at origin ``at`` (grow if resize)."""
+    at = tuple(at)
+    need = tuple(at[i] + sub.size[i] for i in range(3))
+    if any(at[i] < 0 or need[i] > grid.size[i] for i in range(3)):
+        if not resize:
+            raise EditorError("out_of_bounds",
+                              f"blit at {list(at)} size {list(sub.size)} exceeds grid {list(grid.size)}; "
+                              "pass resize=true to grow (max 512/axis)")
+        if any(need[i] > MAX_GRID_AXIS for i in range(3)):
+            raise EditorError("bad_size", f"blit would need {list(need)}, max axis {MAX_GRID_AXIS}")
+        grid = grow_grid(grid, tuple(max(grid.size[i], need[i]) for i in range(3)))
+    for x, y, z, idx in sub.iter_cells("primary"):
+        j = grid.index(at[0] + x, at[1] + y, at[2] + z)
+        grid.primary[j] = grid.palette_lookup(sub.palette[idx].copy()) if idx >= 0 else -1
+    for x, y, z, idx in sub.iter_cells("secondary"):
+        j = grid.index(at[0] + x, at[1] + y, at[2] + z)
+        grid.secondary[j] = grid.palette_lookup(sub.palette[idx].copy()) if idx >= 0 else -1
+    for i, data in sub.block_position_data.items():
+        x, y, z = sub.coords(i)
+        grid.block_position_data[grid.index(at[0] + x, at[1] + y, at[2] + z)] = data
+    for ent in sub.entities:
+        ne = {k: nbt.deep_copy_tag(v) for k, v in ent.items()}
+        got = nbt.get_list(ne, "Pos")
+        if got is not None and len(got[1]) >= 3:
+            ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [
+                nbt.double(float(t.value) + at[0]), nbt.double(float(t.value) + at[1]),
+                nbt.double(float(t.value) + at[2])])
+        grid.entities.append(ne)
+    return {"grid": grid, "at": list(at), "size": list(grid.size)}
+
+
+def erase_box(grid: VoxelGrid, lo, hi) -> int:
+    lo, hi = _norm_box(lo, hi)
+    n = 0
+    for x in range(max(0, lo[0]), min(grid.size[0], hi[0] + 1)):
+        for y in range(max(0, lo[1]), min(grid.size[1], hi[1] + 1)):
+            for z in range(max(0, lo[2]), min(grid.size[2], hi[2] + 1)):
+                i = grid.index(x, y, z)
+                grid.primary[i] = -1
+                grid.secondary[i] = -1
+                grid.block_position_data.pop(i, None)
+                n += 1
+    return n
+
+
+def transform_region(grid: VoxelGrid, lo, hi, kind: str, pivot=None, resize: bool = False) -> dict:
+    """Rotate/mirror the inclusive box region about ``pivot`` (default: region
+    center), replacing the original cells. Directional states, block-entity
+    coords, connectors, and entities are remapped by ``VoxelGrid.transformed``.
+    """
+    lo, hi = _check_region(lo, hi, grid)
+    size = tuple(hi[i] - lo[i] + 1 for i in range(3))
+    if pivot is None:
+        pivot = tuple(lo[i] + (hi[i] - lo[i]) // 2 for i in range(3))
+    if not _vec3(pivot):
+        raise EditorError("bad_coords", f"pivot must be [x,y,z] ints, got {pivot!r}")
+    sub, origin = extract_box(grid, lo, hi)
+    t = sub.transformed(kind)
+    mapper = coord_map(size, kind)
+    lp = tuple(pivot[i] - lo[i] for i in range(3))
+    mp = mapper(*lp)
+    dst = tuple(pivot[i] - mp[i] for i in range(3))
+    erased = erase_box(grid, lo, hi)
+    res = blit(grid, t, dst, resize=resize)
+    res.update({"kind": kind, "pivot": list(pivot), "erased": erased,
+                "region": {"min": list(lo), "max": list(hi)}})
+    return res
+
+
+def content_bounds(grid: VoxelGrid):
+    filled = [i for i, v in enumerate(grid.primary) if v != -1
+              and grid.palette[v].name != "minecraft:air"]
+    if not filled:
+        return None
+    coords = [grid.coords(i) for i in filled]
+    lo = tuple(min(c[i] for c in coords) for i in range(3))
+    hi = tuple(max(c[i] for c in coords) for i in range(3))
+    return lo, hi  # type: ignore[return-value]
+
+
+def crop(grid: VoxelGrid, lo, hi) -> dict:
+    """Crop the grid to the inclusive box [lo, hi]; world origin shifts so
+    absolute positions are preserved. Unknown root fields are kept."""
+    lo, hi = _check_region(lo, hi, grid)
+    size = tuple(hi[i] - lo[i] + 1 for i in range(3))
+    if max(size) > MAX_GRID_AXIS:
+        raise EditorError("bad_size", f"crop size {list(size)} exceeds max axis {MAX_GRID_AXIS}")
+    out = VoxelGrid.new(size)
+    out.palette = [e.copy() for e in grid.palette]
+    out._rebuild_index()
+    out.format_version = grid.format_version
+    out.compression = grid.compression
+    out.extra_root = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_root.items()}
+    out.extra_structure = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_structure.items()}
+    ox, oy, oz = grid.structure_world_origin
+    out.structure_world_origin = (ox + lo[0], oy + lo[1], oz + lo[2])
+    for x in range(grid.size[0]):
+        for y in range(grid.size[1]):
+            for z in range(grid.size[2]):
+                if lo[0] <= x <= hi[0] and lo[1] <= y <= hi[1] and lo[2] <= z <= hi[2]:
+                    i = grid.index(x, y, z)
+                    j = out.index(x - lo[0], y - lo[1], z - lo[2])
+                    out.primary[j] = grid.primary[i]
+                    out.secondary[j] = grid.secondary[i]
+                    if i in grid.block_position_data:
+                        out.block_position_data[j] = grid.block_position_data[i]
+    for ent in grid.entities:
+        ne = {k: nbt.deep_copy_tag(v) for k, v in ent.items()}
+        got = nbt.get_list(ne, "Pos")
+        if got is not None and len(got[1]) >= 3:
+            vals = [float(t.value) for t in got[1][:3]]
+            ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [
+                nbt.double(vals[0] - lo[0]), nbt.double(vals[1] - lo[1]), nbt.double(vals[2] - lo[2])])
+        out.entities.append(ne)
+    return {"grid": out, "cropped_to": {"min": list(lo), "max": list(hi)},
+            "old_size": list(grid.size), "new_size": list(size)}
+
+
+def pad(grid: VoxelGrid, margin) -> dict:
+    """Grow the grid by ``margin`` (int or [mx,my,mz]) on every side; content
+    shifts by +margin and world origin shifts by -margin."""
+    if isinstance(margin, int) and not isinstance(margin, bool):
+        if margin < 0 or margin > MAX_GRID_AXIS:
+            raise EditorError("bad_size", f"margin must be 0..{MAX_GRID_AXIS}, got {margin}")
+        m = (margin, margin, margin)
+    elif _vec3(margin) and all(v >= 0 for v in margin):
+        m = tuple(margin)
+        if max(m) > MAX_GRID_AXIS:
+            raise EditorError("bad_size", f"margin {list(m)} exceeds max {MAX_GRID_AXIS}")
+    else:
+        raise EditorError("bad_size", f"margin must be a non-negative int or [mx,my,mz], got {margin!r}")
+    new_size = tuple(grid.size[i] + 2 * m[i] for i in range(3))
+    if max(new_size) > MAX_GRID_AXIS:
+        raise EditorError("bad_size", f"padded size {list(new_size)} exceeds max axis {MAX_GRID_AXIS}")
+    out = VoxelGrid.new(new_size)
+    out.palette = [e.copy() for e in grid.palette]
+    out._rebuild_index()
+    out.format_version = grid.format_version
+    out.compression = grid.compression
+    out.extra_root = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_root.items()}
+    out.extra_structure = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_structure.items()}
+    # shift content by +m
+    for x in range(grid.size[0]):
+        for y in range(grid.size[1]):
+            for z in range(grid.size[2]):
+                i = grid.index(x, y, z)
+                j = out.index(x + m[0], y + m[1], z + m[2])
+                out.primary[j] = grid.primary[i]
+                out.secondary[j] = grid.secondary[i]
+                if i in grid.block_position_data:
+                    out.block_position_data[j] = grid.block_position_data[i]
+    for ent in grid.entities:
+        ne = {k: nbt.deep_copy_tag(v) for k, v in ent.items()}
+        got = nbt.get_list(ne, "Pos")
+        if got is not None and len(got[1]) >= 3:
+            vals = [float(t.value) for t in got[1][:3]]
+            ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [
+                nbt.double(vals[0] + m[0]), nbt.double(vals[1] + m[1]), nbt.double(vals[2] + m[2])])
+        out.entities.append(ne)
+    ox, oy, oz = grid.structure_world_origin
+    out.structure_world_origin = (ox - m[0], oy - m[1], oz - m[2])
+    return {"grid": out, "margin": list(m), "old_size": list(grid.size),
+            "new_size": list(new_size)}
+
+
+def offset(grid: VoxelGrid, delta, resize: bool = False) -> dict:
+    """Shift all content by ``delta``; cells leaving the grid are an error
+    unless ``resize`` grows the grid to fit."""
+    if not _vec3(delta):
+        raise EditorError("bad_coords", f"delta must be [dx,dy,dz] ints, got {delta!r}")
+    d = tuple(delta)
+    # Only *content* (filled cells, block-position data, entities) must stay in
+    # bounds; empty edge cells may be clipped without data loss.
+    cb = content_bounds(grid)
+    has_bpd = bool(grid.block_position_data)
+    if cb is not None or has_bpd or grid.entities:
+        lo_c = cb[0] if cb else (0, 0, 0)
+        hi_c = cb[1] if cb else tuple(s - 1 for s in grid.size)
+        if has_bpd or grid.entities:
+            for i in grid.block_position_data:
+                x, y, z = grid.coords(i)
+                lo_c = tuple(min(lo_c[k], c) for k, c in enumerate((x, y, z)))
+                hi_c = tuple(max(hi_c[k], c) for k, c in enumerate((x, y, z)))
+        for i in range(3):
+            if not (0 <= lo_c[i] + d[i] and hi_c[i] + d[i] < grid.size[i]):
+                if not resize:
+                    raise EditorError("out_of_bounds",
+                                      f"offset {list(d)} moves content outside grid {list(grid.size)}; "
+                                      "pass resize=true to grow")
+    lo = tuple(min(0, d[i]) for i in range(3))
+    hi = tuple(grid.size[i] + max(0, d[i]) for i in range(3))
+    new_size = tuple(hi[i] - lo[i] for i in range(3))
+    if any(new_size[i] > MAX_GRID_AXIS for i in range(3)):
+        raise EditorError("bad_size", f"offset would need size {list(new_size)}, max {MAX_GRID_AXIS}")
+    out = VoxelGrid.new(tuple(max(grid.size[i], new_size[i]) for i in range(3)))
+    out.palette = [e.copy() for e in grid.palette]
+    out._rebuild_index()
+    out.format_version = grid.format_version
+    out.compression = grid.compression
+    out.extra_root = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_root.items()}
+    out.extra_structure = {k: nbt.deep_copy_tag(v) for k, v in grid.extra_structure.items()}
+    shift = tuple(-lo[i] + d[i] if d[i] >= 0 else -lo[i] for i in range(3))
+    # dest = src + d + (-lo) keeps everything inside [0, new_size)
+    off = tuple(d[i] - lo[i] for i in range(3))
+    for x in range(grid.size[0]):
+        for y in range(grid.size[1]):
+            for z in range(grid.size[2]):
+                i = grid.index(x, y, z)
+                j = out.index(x + off[0], y + off[1], z + off[2])
+                out.primary[j] = grid.primary[i]
+                out.secondary[j] = grid.secondary[i]
+                if i in grid.block_position_data:
+                    out.block_position_data[j] = grid.block_position_data[i]
+    for ent in grid.entities:
+        ne = {k: nbt.deep_copy_tag(v) for k, v in ent.items()}
+        got = nbt.get_list(ne, "Pos")
+        if got is not None and len(got[1]) >= 3:
+            vals = [float(t.value) for t in got[1][:3]]
+            ne["Pos"] = nbt.list_(nbt.TAG_DOUBLE, [
+                nbt.double(vals[0] + d[0]), nbt.double(vals[1] + d[1]), nbt.double(vals[2] + d[2])])
+        out.entities.append(ne)
+    ox, oy, oz = grid.structure_world_origin
+    out.structure_world_origin = (ox + d[0], oy + d[1], oz + d[2])
+    return {"grid": out, "delta": list(d), "old_size": list(grid.size), "new_size": list(out.size)}
+
+
+def align_at(clip: "Clipboard", axis: str, edge: str, to: int, other_axes_from=None) -> tuple[int, int, int]:
+    """Compute a paste origin so the clipboard's ``edge`` on ``axis`` lands on ``to``."""
+    ai = {"x": 0, "y": 1, "z": 2}[axis]
+    if edge == "min":
+        at_axis = to
+    elif edge == "max":
+        at_axis = to - (clip.size[ai] - 1)
+    elif edge == "center":
+        at_axis = to - clip.size[ai] // 2
+    else:
+        raise EditorError("bad_param", f"edge must be min|max|center, got {edge!r}")
+    at = list(other_axes_from) if other_axes_from is not None else list(clip.origin)
+    at[ai] = at_axis
+    return (at[0], at[1], at[2])
+
+
+def distribute_positions(axis: str, count: int, frm: int, to: int) -> list[int]:
+    if not 2 <= count <= MAX_DISTRIBUTE:
+        raise EditorError("bad_param", f"distribute count must be 2..{MAX_DISTRIBUTE}, got {count}")
+    if count == 1:
+        return [frm]
+    step = (to - frm) / (count - 1)
+    return [round(frm + i * step) for i in range(count)]
+
+
+__all__ += ["coord_map", "extract_box", "blit", "erase_box", "transform_region",
+            "content_bounds", "crop", "pad", "offset", "align_at",
+            "distribute_positions", "MAX_REGION_CELLS", "MAX_DISTRIBUTE"]

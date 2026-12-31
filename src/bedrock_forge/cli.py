@@ -1460,6 +1460,149 @@ def layers_delete(ctx, name, as_json):
 
 
 # ---------------------------------------------------------------------------
+# Phase 2 structural commands (all via the ONE batch executor).
+# ---------------------------------------------------------------------------
+
+@main.command("snap")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_snap(ctx, min, max, as_json):
+    """Normalize + clamp a region to the grid and select it: ``snap --min X Y Z --max X Y Z``."""
+    _run_ops(ctx, "snap", [{"op": "snap", "min": list(min), "max": list(max)}], as_json)
+
+
+@main.command("align")
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), required=True)
+@click.option("--edge", type=click.Choice(["min", "max", "center"]), required=True)
+@click.option("--to", type=int, required=True, help="Target coordinate on the axis.")
+@click.option("--resize", is_flag=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_align(ctx, axis, edge, to, resize, dry_run, as_json):
+    """Paste the clipboard so its EDGE on AXIS lands on TO (other axes at the selection anchor)."""
+    _run_ops(ctx, "align", [{"op": "align", "axis": axis, "edge": edge, "to": to, "resize": resize}],
+             as_json, dry_run=dry_run)
+
+
+@main.command("distribute")
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), required=True)
+@click.option("--count", type=int, required=True)
+@click.option("--from", "frm", type=int, required=True)
+@click.option("--to", type=int, required=True)
+@click.option("--resize", is_flag=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_distribute(ctx, axis, count, frm, to, resize, dry_run, as_json):
+    """Paste the clipboard COUNT times evenly spaced from FROM to TO on AXIS."""
+    _run_ops(ctx, "distribute", [{"op": "distribute", "axis": axis, "count": count,
+                                  "from": frm, "to": to, "resize": resize}], as_json, dry_run=dry_run)
+
+
+@main.command("rotate-region")
+@click.option("--kind", type=click.Choice(["rot90", "rot180", "rot270", "transpose"]), required=True)
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--pivot", nargs=3, type=int, default=None)
+@click.option("--resize", is_flag=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_rotate_region(ctx, kind, min, max, pivot, resize, dry_run, as_json):
+    """Rotate a region about a pivot (default: region center), remapping states/connectors."""
+    op = {"op": "rotate-region", "kind": kind, "min": list(min), "max": list(max), "resize": resize}
+    if pivot is not None:
+        op["pivot"] = list(pivot)
+    _run_ops(ctx, "rotate-region", [op], as_json, dry_run=dry_run)
+
+
+@main.command("mirror-region")
+@click.option("--axis", type=click.Choice(["x", "z"]), required=True)
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--pivot", nargs=3, type=int, default=None)
+@click.option("--resize", is_flag=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_mirror_region(ctx, axis, min, max, pivot, resize, dry_run, as_json):
+    """Mirror a region across the X or Z axis about a pivot (default: region center)."""
+    op = {"op": "mirror-region", "axis": axis, "min": list(min), "max": list(max), "resize": resize}
+    if pivot is not None:
+        op["pivot"] = list(pivot)
+    _run_ops(ctx, "mirror-region", [op], as_json, dry_run=dry_run)
+
+
+@main.command("join")
+@click.argument("path")
+@click.option("--at", nargs=3, type=int, required=True, help="Origin corner X Y Z.")
+@click.option("--resize", is_flag=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_join(ctx, path, at, resize, dry_run, as_json):
+    """Merge another .mcstructure into the session at AT."""
+    _run_ops(ctx, "join", [{"op": "join", "path": path, "at": list(at), "resize": resize}],
+             as_json, dry_run=dry_run)
+
+
+@main.command("crop")
+@click.option("--min", "mn", nargs=3, type=int, default=None)
+@click.option("--max", "mx", nargs=3, type=int, default=None)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_crop(ctx, mn, mx, dry_run, as_json):
+    """Crop the grid to a region (default: content bounds)."""
+    op: dict = {"op": "crop"}
+    if mn is not None and mx is not None:
+        op["min"], op["max"] = list(mn), list(mx)
+    _run_ops(ctx, "crop", [op], as_json, dry_run=dry_run)
+
+
+@main.command("trim-air")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_trim_air(ctx, dry_run, as_json):
+    """Crop the grid to its content bounding box."""
+    _run_ops(ctx, "trim-air", [{"op": "trim-air"}], as_json, dry_run=dry_run)
+
+
+@main.command("pad")
+@click.option("--margin", "margins", multiple=True, type=int, required=True,
+              help="Margin per axis: one int (all axes) or three ints MX MY MZ.")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_pad(ctx, margins, dry_run, as_json):
+    """Grow the grid by a margin on every side (content preserved, origin shifts)."""
+    m = list(margins)
+    if len(m) == 1:
+        m = m * 3
+    if len(m) != 3:
+        _emit(False, "pad", as_json, error={"code": "bad_param",
+              "message": "--margin takes 1 or 3 ints"})
+        sys.exit(2)
+    _run_ops(ctx, "pad", [{"op": "pad", "margin": m}], as_json, dry_run=dry_run)
+
+
+@main.command("offset")
+@click.option("--delta", nargs=3, type=int, required=True, help="DX DY DZ shift.")
+@click.option("--resize", is_flag=True, help="Grow the grid if content would leave it.")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_offset(ctx, delta, resize, dry_run, as_json):
+    """Shift all content by DELTA (origin shifts too)."""
+    _run_ops(ctx, "offset", [{"op": "offset", "delta": list(delta), "resize": resize}],
+             as_json, dry_run=dry_run)
+
+
+# ---------------------------------------------------------------------------
 # REPL — invokes the real Click command tree for every line
 # ---------------------------------------------------------------------------
 

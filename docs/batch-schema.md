@@ -96,3 +96,18 @@ These share the same atomic executor; grid-mutating ops are rejected with
 
 Selection/clipboard/layer state is persisted in the session sidecar
 (`v: 2`) and restored by undo/redo together with the grid.
+
+## Phase 2 structural ops
+
+```json
+{"op": "snap", "min": [20, -5, 3], "max": [2, 9, 1]}          # normalize+clamp, select result
+{"op": "align", "axis": "x", "edge": "max", "to": 15, "resize": false}
+{"op": "distribute", "axis": "z", "count": 3, "from": 0, "to": 14, "resize": false}
+{"op": "rotate-region", "kind": "rot90", "min": [2,2,2], "max": [5,5,5], "pivot": [3,3,3], "resize": false}
+{"op": "mirror-region", "axis": "x", "min": [2,2,2], "max": [5,5,5]}
+{"op": "join", "path": "part.mcstructure", "at": [8,8,8], "resize": false}
+{"op": "crop", "min": [0,0,0], "max": [7,7,7]}                   # min/max optional -> content bounds
+{"op": "trim-air"}
+{"op": "pad", "margin": 2}                                     # or [mx,my,mz]
+{"op": "offset", "delta": [1,0,0], "resize": false}
+```

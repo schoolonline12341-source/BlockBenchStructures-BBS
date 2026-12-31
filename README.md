@@ -41,6 +41,9 @@ Run `bedrock-forge` (or `forge`) with no subcommand to enter the interactive REP
   disjoint), clipboard (copy/cut/paste/duplicate/move/erase with states,
   connectors, entities, structure-void preserved), named layers with
   lock/unlock — shared by CLI, REPL, batch ops, and MCP (`docs/editor.md`).
+- **Structural ops (Phase 2)**: pivot rotate/mirror of regions, align,
+  distribute, join, crop/trim-air, pad, offset, snap — all atomic and
+  undoable (`docs/editor.md`).
 - **Headless isometric PNG renderer**: Pillow-based, no GUI or display required.
 - **MCP server**: `python -m bedrock_forge.mcp_server` over stdio.
 

@@ -1,4 +1,4 @@
-"""MCP (Model Context Protocol) JSON-RPC server over stdio — 10 curated tools.
+"""MCP (Model Context Protocol) JSON-RPC server over stdio — 30 curated tools.
 
 Tool surface (each description states read vs write side effects):
 - ``forge_new`` (write)          generate a structure into a .mcstructure file
@@ -318,6 +318,114 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["action"],
         },
     },
+    {
+        "name": "forge_align",
+        "description": "Write: paste the clipboard so its edge (min/max/center) on an axis lands on a target coordinate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "axis": {"type": "string", "enum": ["x", "y", "z"]},
+                "edge": {"type": "string", "enum": ["min", "max", "center"]},
+                "to": {"type": "integer"},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["axis", "edge", "to"],
+        },
+    },
+    {
+        "name": "forge_distribute",
+        "description": "Write: paste the clipboard count times evenly spaced between two coordinates on an axis.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "axis": {"type": "string", "enum": ["x", "y", "z"]},
+                "count": {"type": "integer", "minimum": 2, "maximum": 64},
+                "from": {"type": "integer"},
+                "to": {"type": "integer"},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["axis", "count", "from", "to"],
+        },
+    },
+    {
+        "name": "forge_transform_region",
+        "description": "Write: rotate (rot90/rot180/rot270/transpose) or mirror (axis x/z) a box region about a pivot; directional states, block-entity coords, and connectors are remapped.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["rot90", "rot180", "rot270", "transpose", "mirror_x", "mirror_z"]},
+                "min": {"type": "array", "items": {"type": "integer"}},
+                "max": {"type": "array", "items": {"type": "integer"}},
+                "pivot": {"type": "array", "items": {"type": "integer"}},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["kind", "min", "max"],
+        },
+    },
+    {
+        "name": "forge_join",
+        "description": "Write: merge another .mcstructure file into the session at an origin corner.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "at": {"type": "array", "items": {"type": "integer"}},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["path", "at"],
+        },
+    },
+    {
+        "name": "forge_crop",
+        "description": "Write: crop the grid to a region (default: content bounds); world origin shifts to preserve absolute positions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "min": {"type": "array", "items": {"type": "integer"}},
+                "max": {"type": "array", "items": {"type": "integer"}},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_trim_air",
+        "description": "Write: crop the grid to its content bounding box (trim-air).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"session": {"type": "string", "default": DEFAULT_SESSION}},
+            "required": [],
+        },
+    },
+    {
+        "name": "forge_pad",
+        "description": "Write: grow the grid by a margin on every side (int or [mx,my,mz]); content and world origin are preserved.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "margin": {"type": ["integer", "array"], },
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["margin"],
+        },
+    },
+    {
+        "name": "forge_offset",
+        "description": "Write: shift all content by delta [dx,dy,dz]; out-of-grid content is rejected unless resize grows the grid.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "delta": {"type": "array", "items": {"type": "integer"}},
+                "resize": {"type": "boolean", "default": False},
+                "session": {"type": "string", "default": DEFAULT_SESSION},
+            },
+            "required": ["delta"],
+        },
+    },
 ]
 
 
@@ -595,7 +703,9 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     # --- Phase 1 editor tools: one engine (Session.apply_batch), same ops as CLI ---
     if name in {"forge_select", "forge_selection_info", "forge_copy", "forge_cut", "forge_erase",
-                "forge_paste", "forge_duplicate", "forge_move", "forge_clipboard_info", "forge_layers"}:
+                "forge_paste", "forge_duplicate", "forge_move", "forge_clipboard_info", "forge_layers",
+                "forge_align", "forge_distribute", "forge_transform_region", "forge_join",
+                "forge_crop", "forge_trim_air", "forge_pad", "forge_offset"}:
         session = _str_arg(args, "session", required=False, default=DEFAULT_SESSION)
         ops = _editor_ops(name, args)
         with SessionStore(session, create_empty=True) as sess:
@@ -717,6 +827,66 @@ def _editor_ops(name: str, args: dict[str, Any]) -> list[dict[str, Any]] | None:
         if action == "delete":
             return [{"op": "layers-delete", "name": _str_arg(args, "name")}]
         raise ToolArgError(f"unknown layers action {action!r}", field="action")
+    if name == "forge_align":
+        return [{"op": "align",
+                 "axis": _arg(args, "axis", (str,), enum=("x", "y", "z")),
+                 "edge": _arg(args, "edge", (str,), enum=("min", "max", "center")),
+                 "to": _arg(args, "to", (int,)),
+                 "resize": _arg(args, "resize", (bool,), required=False, default=False)}]
+    if name == "forge_distribute":
+        return [{"op": "distribute",
+                 "axis": _arg(args, "axis", (str,), enum=("x", "y", "z")),
+                 "count": _arg(args, "count", (int,)),
+                 "from": _arg(args, "from", (int,)),
+                 "to": _arg(args, "to", (int,)),
+                 "resize": _arg(args, "resize", (bool,), required=False, default=False)}]
+    if name == "forge_transform_region":
+        mn, mx = _vec3_arg(args, "min"), _vec3_arg(args, "max")
+        if mn is None or len(mn) != 3 or mx is None or len(mx) != 3:
+            raise ToolArgError("transform_region needs min and max as [x,y,z]", field="min/max")
+        kind = _arg(args, "kind", (str,),
+                    enum=("rot90", "rot180", "rot270", "transpose", "mirror_x", "mirror_z"))
+        op: dict[str, Any] = {"op": "rotate-region" if kind in ("rot90", "rot180", "rot270", "transpose")
+                             else "mirror-region",
+                             "kind": kind, "min": mn, "max": mx,
+                             "resize": _arg(args, "resize", (bool,), required=False, default=False)}
+        if kind.startswith("mirror"):
+            op["axis"] = "x" if kind == "mirror_x" else "z"
+            del op["kind"]
+        pv = _vec3_arg(args, "pivot")
+        if pv is not None:
+            if len(pv) != 3:
+                raise ToolArgError("'pivot' must be [x,y,z]", field="pivot")
+            op["pivot"] = pv
+        return [op]
+    if name == "forge_join":
+        at = _vec3_arg(args, "at")
+        if at is None or len(at) != 3:
+            raise ToolArgError("join needs at [x,y,z]", field="at")
+        return [{"op": "join", "path": _str_arg(args, "path"), "at": at,
+                 "resize": _arg(args, "resize", (bool,), required=False, default=False)}]
+    if name == "forge_crop":
+        op = {"op": "crop"}
+        mn, mx = _vec3_arg(args, "min"), _vec3_arg(args, "max")
+        if mn is not None and mx is not None and len(mn) == 3 and len(mx) == 3:
+            op["min"], op["max"] = mn, mx
+        return [op]
+    if name == "forge_trim_air":
+        return [{"op": "trim-air"}]
+    if name == "forge_pad":
+        m = args.get("margin")
+        if isinstance(m, int) and not isinstance(m, bool):
+            return [{"op": "pad", "margin": m}]
+        if isinstance(m, list) and len(m) == 3 and all(
+                isinstance(v, int) and not isinstance(v, bool) for v in m):
+            return [{"op": "pad", "margin": m}]
+        raise ToolArgError("'margin' must be an int or [mx,my,mz]", field="margin")
+    if name == "forge_offset":
+        d = _vec3_arg(args, "delta")
+        if d is None or len(d) != 3:
+            raise ToolArgError("offset needs delta [dx,dy,dz]", field="delta")
+        return [{"op": "offset", "delta": d,
+                 "resize": _arg(args, "resize", (bool,), required=False, default=False)}]
     return None
 
 

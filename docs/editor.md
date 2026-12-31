@@ -91,3 +91,25 @@ All editor failures are structured (`{"code", "message", ...}` with `op_index`
 in batches): `empty_selection`, `empty_clipboard`, `out_of_bounds`, `bad_size`,
 `bad_shape`, `bad_coords`, `layer_locked`, `no_such_layer`, `layer_exists`,
 `last_layer`, `bad_layer_name`, `missing_field`, `bad_field_type`.
+
+## Phase 2: advanced structural operations
+
+All of these are batch ops (and CLI commands / MCP tools) on the same atomic
+executor; grid-mutating ones respect the layer lock.
+
+| op | CLI | MCP | meaning |
+|---|---|---|---|
+| `snap` | `snap --min --max` | — | normalize (swap) + clamp a region to the grid, select it |
+| `align` | `align --axis --edge min\|max\|center --to N` | `forge_align` | paste clipboard so its edge on an axis lands on `to` (other axes at the selection anchor) |
+| `distribute` | `distribute --axis --count N --from A --to B` | `forge_distribute` | paste `count` (2..64) evenly spaced copies between A and B |
+| `rotate-region` | `rotate-region --kind rot90\|rot180\|rot270\|transpose --min --max [--pivot]` | `forge_transform_region` | rotate a box region about a pivot (default: region center); states, block-entity coords, connectors, entities remapped |
+| `mirror-region` | `mirror-region --axis x\|z --min --max [--pivot]` | `forge_transform_region` | mirror a box region about a pivot |
+| `join` | `join FILE --at X Y Z [--resize]` | `forge_join` | merge another `.mcstructure` at an origin (path-traversal rejected) |
+| `crop` | `crop [--min --max]` | `forge_crop` | crop to a region (default: content bounds); world origin shifts to preserve absolute positions; unknown NBT preserved |
+| `trim-air` | `trim-air` | `forge_trim_air` | crop to the content bounding box |
+| `pad` | `pad --margin M \| --margin MX MY MZ` | `forge_pad` | grow every side by a margin; content shifts, origin shifts back |
+| `offset` | `offset --delta DX DY DZ [--resize]` | `forge_offset` | shift all content; errors `out_of_bounds` if real content would leave the grid unless `resize` grows it |
+
+Region transforms are bounded: region volume ≤ 1,000,000 cells
+(`region_too_large`), grids ≤ 512 per axis (`bad_size`), distribute count
+2..64, batches ≤ 10,000 ops (`batch_too_large`).

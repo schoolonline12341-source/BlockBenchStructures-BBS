@@ -595,5 +595,257 @@
       "type": "object"
     },
     "name": "forge_layers"
+  },
+  {
+    "description": "Write: paste the clipboard so its edge (min/max/center) on an axis lands on a target coordinate.",
+    "inputSchema": {
+      "properties": {
+        "axis": {
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "string"
+        },
+        "edge": {
+          "enum": [
+            "min",
+            "max",
+            "center"
+          ],
+          "type": "string"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis",
+        "edge",
+        "to"
+      ],
+      "type": "object"
+    },
+    "name": "forge_align"
+  },
+  {
+    "description": "Write: paste the clipboard count times evenly spaced between two coordinates on an axis.",
+    "inputSchema": {
+      "properties": {
+        "axis": {
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "string"
+        },
+        "count": {
+          "maximum": 64,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "from": {
+          "type": "integer"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        },
+        "to": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis",
+        "count",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "name": "forge_distribute"
+  },
+  {
+    "description": "Write: rotate (rot90/rot180/rot270/transpose) or mirror (axis x/z) a box region about a pivot; directional states, block-entity coords, and connectors are remapped.",
+    "inputSchema": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "rot90",
+            "rot180",
+            "rot270",
+            "transpose",
+            "mirror_x",
+            "mirror_z"
+          ],
+          "type": "string"
+        },
+        "max": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "pivot": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "min",
+        "max"
+      ],
+      "type": "object"
+    },
+    "name": "forge_transform_region"
+  },
+  {
+    "description": "Write: merge another .mcstructure file into the session at an origin corner.",
+    "inputSchema": {
+      "properties": {
+        "at": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "at"
+      ],
+      "type": "object"
+    },
+    "name": "forge_join"
+  },
+  {
+    "description": "Write: crop the grid to a region (default: content bounds); world origin shifts to preserve absolute positions.",
+    "inputSchema": {
+      "properties": {
+        "max": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "min": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_crop"
+  },
+  {
+    "description": "Write: crop the grid to its content bounding box (trim-air).",
+    "inputSchema": {
+      "properties": {
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_trim_air"
+  },
+  {
+    "description": "Write: grow the grid by a margin on every side (int or [mx,my,mz]); content and world origin are preserved.",
+    "inputSchema": {
+      "properties": {
+        "margin": {
+          "type": [
+            "integer",
+            "array"
+          ]
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "margin"
+      ],
+      "type": "object"
+    },
+    "name": "forge_pad"
+  },
+  {
+    "description": "Write: shift all content by delta [dx,dy,dz]; out-of-grid content is rejected unless resize grows the grid.",
+    "inputSchema": {
+      "properties": {
+        "delta": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "resize": {
+          "default": false,
+          "type": "boolean"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "delta"
+      ],
+      "type": "object"
+    },
+    "name": "forge_offset"
   }
 ]

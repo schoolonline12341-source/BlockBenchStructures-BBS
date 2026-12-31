@@ -27,6 +27,20 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phase 2: advanced structural operations (2026-12-31)
+
+- New ops/CLI/MCP (one engine): `snap` (normalize+clamp), `align`,
+  `distribute` (2..64 copies), pivot-based `rotate-region`/`mirror-region`
+  (directional states, block-entity coords, connectors, entities remapped via the
+  versioned transform), `join` (merge .mcstructure, traversal rejected),
+  `crop`/`trim-air` (world origin shifts, unknown NBT preserved), `pad`,
+  `offset` (content-aware out_of_bounds, optional resize). MCP: +8 tools
+  (30 total), contract hash + snapshots regenerated in the same commit.
+- Explicit limits: region volume ≤ 1,000,000 cells, grid axis ≤ 512,
+  batch ≤ 10,000 ops (`batch_too_large`).
+- Tests: `tests/test_editor_phase2.py` (11 tests incl. CLI/MCP parity,
+  subprocess E2E, floating-cluster reporting). Full suite 186 passed.
+
 ### Editor expansion Phase 1: selections, clipboard, layers (2026-12-31)
 
 - New `bedrock_forge.editor` engine: selection shapes (box/sphere/cylinder/
