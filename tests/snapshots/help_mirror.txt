@@ -1,0 +1,10 @@
+Usage: main mirror [OPTIONS] [PATH]
+
+  Mirror the structure across the X or Z axis, flipping handedness states.
+
+Options:
+  --axis [x|z]  [default: x]
+  --out TEXT    Output path (default: overwrite input/session).
+  --dry-run     Compute the mirror without writing.
+  --json
+  --help        Show this message and exit.

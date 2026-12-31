@@ -1,0 +1,10 @@
+Usage: main save [OPTIONS]
+
+  Save the active session to a .mcstructure file.
+
+Options:
+  --out TEXT              Output path (default: session file).
+  --format-version [1|2]
+  --compression [0|1]
+  --json
+  --help                  Show this message and exit.

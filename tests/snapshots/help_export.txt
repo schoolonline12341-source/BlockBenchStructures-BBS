@@ -1,0 +1,10 @@
+Usage: main export [OPTIONS] OUT_PATH
+
+  Export the active session (or --input) to .mcstructure.
+
+Options:
+  --input TEXT            Source .mcstructure (default: active session).
+  --format-version [1|2]  [default: 2]
+  --compression [0|1]     [default: 0]
+  --json
+  --help                  Show this message and exit.

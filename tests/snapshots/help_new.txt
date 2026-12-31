@@ -1,0 +1,14 @@
+Usage: main new [OPTIONS] {medieval-house}
+
+  Generate a new structure and store it in the active session.
+
+Options:
+  --width INTEGER    [default: 46]
+  --depth INTEGER    [default: 38]
+  --stories INTEGER  [default: 3]
+  --seed INTEGER     [default: 42]
+  --out TEXT         Optional .mcstructure output path (default: the active
+                     session file).
+  --dry-run          Validate the generator parameters without writing.
+  --json
+  --help             Show this message and exit.

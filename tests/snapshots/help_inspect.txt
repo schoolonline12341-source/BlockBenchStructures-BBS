@@ -1,0 +1,8 @@
+Usage: main inspect [OPTIONS] [PATH]
+
+  Inspect a .mcstructure file or active session.
+
+Options:
+  --layer INTEGER  Print ASCII slice at Y=layer.
+  --json
+  --help           Show this message and exit.

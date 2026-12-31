@@ -1,0 +1,7 @@
+Usage: main status [OPTIONS]
+
+  Show active session status (size, palette, undo/redo depth, file).
+
+Options:
+  --json
+  --help  Show this message and exit.

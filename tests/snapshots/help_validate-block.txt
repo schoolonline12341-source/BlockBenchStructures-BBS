@@ -1,0 +1,8 @@
+Usage: main validate-block [OPTIONS] BLOCK_NAME
+
+  Validate a Bedrock block ID and optional state values.
+
+Options:
+  --state TEXT  State key=value (repeatable).
+  --json
+  --help        Show this message and exit.

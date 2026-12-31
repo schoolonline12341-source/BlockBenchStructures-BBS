@@ -1,0 +1,27 @@
+Usage: main [OPTIONS] [COMMAND] [ARGS]...
+
+  Bedrock Forge: AI-native headless Minecraft Bedrock structure editor.
+
+Options:
+  --bedrock-version TEXT  Bedrock block catalog version.  [default: 1.26.70]
+  --session TEXT          Session file for stateful commands (default: .bedrock-
+                          forge-session.mcstructure).
+  --help                  Show this message and exit.
+
+Commands:
+  batch           Apply an atomic JSON batch of operations (rollback on any...
+  export          Export the active session (or --input) to .mcstructure.
+  fill            Fill a box: ``fill X0 Y0 Z0 X1 Y1 Z1 BLOCK [state=value...
+  inspect         Inspect a .mcstructure file or active session.
+  mirror          Mirror the structure across the X or Z axis, flipping...
+  new             Generate a new structure and store it in the active session.
+  open            Open a .mcstructure as the active session (copied into...
+  redo            Redo the last undone session mutation.
+  render          Render an isometric PNG of a structure.
+  rotate          Rotate the structure 90/180/270 degrees, transforming...
+  save            Save the active session to a .mcstructure file.
+  set             Set one cell: ``set X Y Z BLOCK [state=value ...]``.
+  status          Show active session status (size, palette, undo/redo...
+  undo            Undo the last session mutation.
+  validate-block  Validate a Bedrock block ID and optional state values.
+  version         Show Bedrock Forge and catalog version (contract-pinned...

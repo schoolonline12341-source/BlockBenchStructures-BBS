@@ -1,0 +1,8 @@
+Usage: main set [OPTIONS] COORDS... BLOCK [STATES]...
+
+  Set one cell: ``set X Y Z BLOCK [state=value ...]``.
+
+Options:
+  --dry-run  Validate without writing.
+  --json
+  --help     Show this message and exit.

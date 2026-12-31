@@ -1,0 +1,12 @@
+Usage: main rotate [OPTIONS] [PATH]
+
+  Rotate the structure 90/180/270 degrees, transforming directional states.
+
+Options:
+  --kind [rot90|rot180|rot270|mirror_x|mirror_z|transpose|identity]
+                                  [default: rot90]
+  --out TEXT                      Output path (default: overwrite
+                                  input/session).
+  --dry-run                       Compute the transform without writing.
+  --json
+  --help                          Show this message and exit.

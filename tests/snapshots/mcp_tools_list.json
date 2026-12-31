@@ -1,0 +1,265 @@
+[
+  {
+    "description": "Write: generate a deterministic structure into a .mcstructure file.",
+    "inputSchema": {
+      "properties": {
+        "depth": {
+          "default": 38,
+          "type": "integer"
+        },
+        "generator": {
+          "enum": [
+            "medieval-house"
+          ],
+          "type": "string"
+        },
+        "out": {
+          "type": "string"
+        },
+        "seed": {
+          "default": 42,
+          "type": "integer"
+        },
+        "stories": {
+          "default": 3,
+          "type": "integer"
+        },
+        "width": {
+          "default": 46,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generator",
+        "out"
+      ],
+      "type": "object"
+    },
+    "name": "forge_new"
+  },
+  {
+    "description": "Read: report size, palette, validation and floating clusters of a .mcstructure file.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "forge_inspect"
+  },
+  {
+    "description": "Read: full structural check (catalog validation, floating clusters, bounding box, block histogram) of a .mcstructure file.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "forge_check"
+  },
+  {
+    "description": "Read: validate a Bedrock block ID and optional state dictionary against the catalog.",
+    "inputSchema": {
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "states": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "block"
+      ],
+      "type": "object"
+    },
+    "name": "forge_validate_block"
+  },
+  {
+    "description": "Write: render an isometric PNG preview of a .mcstructure file.",
+    "inputSchema": {
+      "properties": {
+        "out": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "tile": {
+          "default": 8,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "out"
+      ],
+      "type": "object"
+    },
+    "name": "forge_render"
+  },
+  {
+    "description": "Write: re-encode a .mcstructure file with chosen format_version (1/2) and compression (0/1).",
+    "inputSchema": {
+      "properties": {
+        "compression": {
+          "default": 0,
+          "enum": [
+            0,
+            1
+          ],
+          "type": "integer"
+        },
+        "format_version": {
+          "default": 2,
+          "enum": [
+            1,
+            2
+          ],
+          "type": "integer"
+        },
+        "input": {
+          "type": "string"
+        },
+        "out": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "input",
+        "out"
+      ],
+      "type": "object"
+    },
+    "name": "forge_export"
+  },
+  {
+    "description": "Write: load a .mcstructure file into the active session file (undoable).",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "forge_import"
+  },
+  {
+    "description": "Write: rotate or mirror a .mcstructure file, rotating directional block states.",
+    "inputSchema": {
+      "properties": {
+        "kind": {
+          "default": "rot90",
+          "enum": [
+            "rot90",
+            "rot180",
+            "rot270",
+            "mirror_x",
+            "mirror_z",
+            "transpose",
+            "identity"
+          ],
+          "type": "string"
+        },
+        "out": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "forge_transform"
+  },
+  {
+    "description": "Write: apply an atomic JSON batch of edit ops to a structure; all-or-nothing, with optional dry_run.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "input": {
+          "type": "string"
+        },
+        "ops": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "out": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ops"
+      ],
+      "type": "object"
+    },
+    "name": "forge_batch"
+  },
+  {
+    "description": "Read/write: inspect (status), undo, redo, or save the active session file.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "default": "status",
+          "enum": [
+            "status",
+            "undo",
+            "redo",
+            "save"
+          ],
+          "type": "string"
+        },
+        "compression": {
+          "enum": [
+            0,
+            1
+          ],
+          "type": "integer"
+        },
+        "format_version": {
+          "enum": [
+            1,
+            2
+          ],
+          "type": "integer"
+        },
+        "out": {
+          "type": "string"
+        },
+        "session": {
+          "default": ".bedrock-forge-session.mcstructure",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "forge_session"
+  }
+]

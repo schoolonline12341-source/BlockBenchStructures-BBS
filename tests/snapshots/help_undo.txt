@@ -1,0 +1,7 @@
+Usage: main undo [OPTIONS]
+
+  Undo the last session mutation.
+
+Options:
+  --json
+  --help  Show this message and exit.

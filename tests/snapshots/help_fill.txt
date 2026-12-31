@@ -1,0 +1,8 @@
+Usage: main fill [OPTIONS] COORDS... BLOCK [STATES]...
+
+  Fill a box: ``fill X0 Y0 Z0 X1 Y1 Z1 BLOCK [state=value ...]``.
+
+Options:
+  --dry-run  Validate without writing.
+  --json
+  --help     Show this message and exit.

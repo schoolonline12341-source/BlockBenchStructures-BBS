@@ -1,0 +1,7 @@
+Usage: main redo [OPTIONS]
+
+  Redo the last undone session mutation.
+
+Options:
+  --json
+  --help  Show this message and exit.

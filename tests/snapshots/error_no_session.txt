@@ -1,0 +1,1 @@
+{"ok": false, "command": "inspect", "error": {"code": "inspect_failed", "message": "No structure at .bedrock-forge-session.mcstructure. Run 'new' first or pass --input / 'open'."}}

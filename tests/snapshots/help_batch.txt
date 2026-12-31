@@ -1,0 +1,10 @@
+Usage: main batch [OPTIONS] OPS_FILE
+
+  Apply an atomic JSON batch of operations (rollback on any failure).
+
+Options:
+  --input TEXT
+  --out TEXT
+  --dry-run     Validate and simulate without writing.
+  --json
+  --help        Show this message and exit.

@@ -1,11 +1,16 @@
-"""Bedrock Forge CLI & REPL.
+"""Bedrock Forge CLI & REPL (CLI-Anything layout).
 
 Every command supports ``--json`` for machine-readable output:
     {"ok": true, "command": "...", "data": {...}}
 or on error:
     {"ok": false, "command": "...", "error": {"code": "...", "message": "...", ...}}
 
-Running with no subcommand starts the interactive REPL (CLI-Anything pattern).
+Running with no subcommand starts the interactive REPL, which invokes the real
+Click command tree (``invoke_without_command=True``): every line typed at the
+``forge>`` prompt is dispatched through the same commands one-shot mode uses.
+Session state is persisted to the session file under an exclusive lock
+(see :class:`bedrock_forge.session.SessionStore`), with undo/redo, auto-save
+after one-shot mutations, and ``--dry-run`` on every mutating command.
 """
 
 from __future__ import annotations
@@ -24,9 +29,11 @@ from .generators import GENERATORS, generate
 from .io_utils import PathTraversalError, safe_join
 from .model import VoxelGrid
 from .render import ascii_layer, render_isometric
-from .session import BatchError, Session
+from .session import BatchError, Session, SessionLockedError, SessionStore
 
 DEFAULT_SESSION_FILE = Path(".bedrock-forge-session.mcstructure")
+
+SKILL_PATH = Path(__file__).resolve().parent / "skills" / "bedrock-forge" / "SKILL.md"
 
 
 def _emit(ok: bool, command: str, as_json: bool, data: Any = None,
@@ -55,37 +62,67 @@ def _parse_state_kv(items: tuple[str, ...]) -> dict[str, object]:
         if "=" not in item:
             raise click.BadParameter(f"state must be key=value, got {item!r}")
         k, v = item.split("=", 1)
-        if v.isdigit() or (v.startswith("-") and v[1:].isdigit()):
+        if not k:
+            raise click.BadParameter(f"state key must be non-empty, got {item!r}")
+        if v == "true":
+            out[k] = 1
+        elif v == "false":
+            out[k] = 0
+        elif v.isdigit() or (v.startswith("-") and v[1:].isdigit()):
             out[k] = int(v)
         else:
-            out[k] = v
+            try:
+                out[k] = float(v)
+            except ValueError:
+                out[k] = v
     return out
 
 
-def _load_active_grid(input_path: str | None) -> VoxelGrid:
-    p = Path(input_path) if input_path else DEFAULT_SESSION_FILE
+def _parse_int_triplet(raw: list[str], what: str) -> tuple[int, int, int]:
+    """Parse exactly three integer coordinates with a structured error."""
+    if len(raw) != 3:
+        raise click.BadParameter(f"{what} expects 3 integer coordinates, got {len(raw)}: {raw!r}")
+    try:
+        return int(raw[0]), int(raw[1]), int(raw[2])
+    except ValueError:
+        raise click.BadParameter(
+            f"{what} expects integer coordinates, got {raw!r} (non-integer value)"
+        ) from None
+
+
+def _session_path(ctx: click.Context) -> Path:
+    return Path(ctx.obj.get("session") or DEFAULT_SESSION_FILE)
+
+
+def _load_active_grid(input_path: str | None, ctx: click.Context | None = None) -> VoxelGrid:
+    p = Path(input_path) if input_path else (
+        Path(ctx.obj["session"]) if ctx and ctx.obj and ctx.obj.get("session") else DEFAULT_SESSION_FILE
+    )
     if not p.exists():
-        raise FileNotFoundError(f"No structure at {p}. Run 'new' first or pass --input.")
+        raise FileNotFoundError(f"No structure at {p}. Run 'new' first or pass --input / 'open'.")
     return mcstructure.load(str(p))
 
 
 @click.group(invoke_without_command=True)
 @click.option("--bedrock-version", default="1.26.70", show_default=True,
               help="Bedrock block catalog version.")
+@click.option("--session", default=None, help="Session file for stateful commands "
+              f"(default: {DEFAULT_SESSION_FILE}).")
 @click.pass_context
-def main(ctx: click.Context, bedrock_version: str) -> None:
+def main(ctx: click.Context, bedrock_version: str, session: str | None) -> None:
     """Bedrock Forge: AI-native headless Minecraft Bedrock structure editor."""
     ctx.ensure_object(dict)
     ctx.obj["bedrock_version"] = bedrock_version
+    ctx.obj["session"] = session
     if ctx.invoked_subcommand is None:
-        _run_repl(bedrock_version)
+        _run_repl(ctx.obj)
 
 
 @main.command()
 @click.option("--json", "as_json", is_flag=True, help="Emit structured JSON.")
 @click.pass_context
 def version(ctx: click.Context, as_json: bool) -> None:
-    """Show Bedrock Forge and catalog version."""
+    """Show Bedrock Forge and catalog version (contract-pinned JSON)."""
     bv = ctx.obj["bedrock_version"]
     data = {
         "version": __version__,
@@ -102,27 +139,40 @@ def version(ctx: click.Context, as_json: bool) -> None:
 @click.option("--depth", type=int, default=38, show_default=True)
 @click.option("--stories", type=int, default=3, show_default=True)
 @click.option("--seed", type=int, default=42, show_default=True)
-@click.option("--out", type=str, default=None, help="Optional .mcstructure output path.")
+@click.option("--out", type=str, default=None, help="Optional .mcstructure output path "
+              "(default: the active session file).")
+@click.option("--dry-run", is_flag=True, help="Validate the generator parameters without writing.")
 @click.option("--json", "as_json", is_flag=True)
 @click.pass_context
 def cmd_new(ctx: click.Context, generator_name: str, width: int, depth: int,
-            stories: int, seed: int, out: str | None, as_json: bool) -> None:
+            stories: int, seed: int, out: str | None, dry_run: bool, as_json: bool) -> None:
     """Generate a new structure and store it in the active session."""
     try:
         grid = generate(generator_name, width=width, depth=depth, stories=stories, seed=seed)
-        target = out or str(DEFAULT_SESSION_FILE)
-        mcstructure.dump(grid, target, format_version=2, compression=0)
+        target = out or str(_session_path(ctx))
         data = {
             "generator": generator_name,
             "size": list(grid.size),
             "distinct_blocks": len(grid.distinct_blocks()),
             "palette_count": len(grid.palette),
             "session_file": target,
+            "dry_run": dry_run,
         }
+        if not dry_run:
+            with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"],
+                              create_empty=True) as sess:
+                sess.snapshot()
+                sess.grid = grid
+            data["written"] = True
+        else:
+            data["written"] = False
         _emit(True, "new", as_json, data=data,
-              text=f"Generated {generator_name} {grid.size} -> {target}")
-    except (ValueError, PathTraversalError) as e:
-        _emit(False, "new", as_json, error={"code": "new_failed", "message": str(e)})
+              text=f"Generated {generator_name} {grid.size} -> {target}"
+              + (" (dry-run, not written)" if dry_run else ""))
+    except (ValueError, PathTraversalError, SessionLockedError) as e:
+        _emit(False, "new", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "new_failed", "message": str(e)})
         sys.exit(1)
 
 
@@ -162,7 +212,7 @@ def cmd_export(out_path: str, in_path: str | None, format_version: str,
 def cmd_inspect(ctx: click.Context, path: str | None, layer: int | None, as_json: bool) -> None:
     """Inspect a .mcstructure file or active session."""
     try:
-        grid = _load_active_grid(path)
+        grid = _load_active_grid(path, ctx)
         cat = load_catalog(ctx.obj["bedrock_version"])
         errs = grid.validate(cat)
         if layer is not None:
@@ -190,10 +240,11 @@ def cmd_inspect(ctx: click.Context, path: str | None, layer: int | None, as_json
 @click.option("--out", "out_path", required=True, help="Output PNG path.")
 @click.option("--tile", type=int, default=8, show_default=True)
 @click.option("--json", "as_json", is_flag=True)
-def cmd_render(path: str | None, out_path: str, tile: int, as_json: bool) -> None:
+@click.pass_context
+def cmd_render(ctx: click.Context, path: str | None, out_path: str, tile: int, as_json: bool) -> None:
     """Render an isometric PNG of a structure."""
     try:
-        grid = _load_active_grid(path)
+        grid = _load_active_grid(path, ctx)
         w, h = render_isometric(grid, out_path, tile=tile)
         data = {"out": out_path, "width": w, "height": h}
         _emit(True, "render", as_json, data=data, text=f"Rendered {out_path} ({w}x{h})")
@@ -229,42 +280,234 @@ def cmd_validate_block(ctx: click.Context, block_name: str,
 _TRANSFORM_KINDS = ("rot90", "rot180", "rot270", "mirror_x", "mirror_z", "transpose", "identity")
 
 
+def _apply_transform(ctx: click.Context, kind: str, in_path: str | None,
+                     out_path: str | None, command: str, dry_run: bool,
+                     as_json: bool) -> None:
+    try:
+        grid = _load_active_grid(in_path, ctx)
+        out = grid.transformed(kind)
+        target = out_path or (in_path or str(_session_path(ctx)))
+        data = {"kind": kind, "in_size": list(grid.size), "out_size": list(out.size),
+                "out": target, "dry_run": dry_run}
+        if not dry_run:
+            mcstructure.dump(out, target, format_version=grid.format_version,
+                             compression=grid.compression)
+            data["written"] = True
+        else:
+            data["written"] = False
+        _emit(True, command, as_json, data=data,
+              text=f"{'Would rotate' if dry_run else 'Rotated'} {kind}: {grid.size} -> {out.size}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
+        _emit(False, command, as_json, error={"code": f"{command}_failed", "message": str(e)})
+        sys.exit(1)
+
+
 @main.command("rotate")
 @click.argument("path", required=False)
 @click.option("--kind", type=click.Choice(_TRANSFORM_KINDS), default="rot90", show_default=True)
 @click.option("--out", "out_path", default=None, help="Output path (default: overwrite input/session).")
+@click.option("--dry-run", is_flag=True, help="Compute the transform without writing.")
 @click.option("--json", "as_json", is_flag=True)
-def cmd_rotate(path: str | None, kind: str, out_path: str | None, as_json: bool) -> None:
+@click.pass_context
+def cmd_rotate(ctx: click.Context, path: str | None, kind: str, out_path: str | None,
+               dry_run: bool, as_json: bool) -> None:
     """Rotate the structure 90/180/270 degrees, transforming directional states."""
-    try:
-        grid = _load_active_grid(path)
-        out = grid.transformed(kind)
-        target = out_path or (path or str(DEFAULT_SESSION_FILE))
-        mcstructure.dump(out, target, format_version=grid.format_version, compression=grid.compression)
-        data = {"kind": kind, "in_size": list(grid.size), "out_size": list(out.size), "out": target}
-        _emit(True, "rotate", as_json, data=data, text=f"Rotated {kind}: {grid.size} -> {out.size}")
-    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
-        _emit(False, "rotate", as_json, error={"code": "rotate_failed", "message": str(e)})
-        sys.exit(1)
+    _apply_transform(ctx, kind, path, out_path, "rotate", dry_run, as_json)
 
 
 @main.command("mirror")
 @click.argument("path", required=False)
 @click.option("--axis", type=click.Choice(["x", "z"]), default="x", show_default=True)
 @click.option("--out", "out_path", default=None, help="Output path (default: overwrite input/session).")
+@click.option("--dry-run", is_flag=True, help="Compute the mirror without writing.")
 @click.option("--json", "as_json", is_flag=True)
-def cmd_mirror(path: str | None, axis: str, out_path: str | None, as_json: bool) -> None:
+@click.pass_context
+def cmd_mirror(ctx: click.Context, path: str | None, axis: str, out_path: str | None,
+               dry_run: bool, as_json: bool) -> None:
     """Mirror the structure across the X or Z axis, flipping handedness states."""
+    _apply_transform(ctx, f"mirror_{axis}", path, out_path, "mirror", dry_run, as_json)
+
+
+# ---------------------------------------------------------------------------
+# Session commands (persistent state under exclusive lock, undo/redo, auto-save)
+# ---------------------------------------------------------------------------
+
+@main.command("open")
+@click.argument("path")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_open(ctx: click.Context, path: str, as_json: bool) -> None:
+    """Open a .mcstructure as the active session (copied into the session file)."""
     try:
-        grid = _load_active_grid(path)
-        kind = f"mirror_{axis}"
-        out = grid.transformed(kind)
-        target = out_path or (path or str(DEFAULT_SESSION_FILE))
-        mcstructure.dump(out, target, format_version=grid.format_version, compression=grid.compression)
-        data = {"kind": kind, "in_size": list(grid.size), "out_size": list(out.size), "out": target}
-        _emit(True, "mirror", as_json, data=data, text=f"Mirrored {kind}: {out.size}")
-    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError, ValueError) as e:
-        _emit(False, "mirror", as_json, error={"code": "mirror_failed", "message": str(e)})
+        src = safe_join(path)
+        grid = mcstructure.loads(src.read_bytes())
+        target = str(_session_path(ctx))
+        with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"],
+                          create_empty=True) as sess:
+            sess.snapshot()
+            sess.grid = grid
+        _emit(True, "open", as_json,
+              data={"opened": path, "session_file": target, "size": list(grid.size)},
+              text=f"Opened {path} -> {target} {grid.size}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError,
+            SessionLockedError) as e:
+        _emit(False, "open", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "open_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("save")
+@click.option("--out", "out_path", default=None, help="Output path (default: session file).")
+@click.option("--format-version", type=click.Choice(["1", "2"]), default=None)
+@click.option("--compression", type=click.Choice(["0", "1"]), default=None)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_save(ctx: click.Context, out_path: str | None, format_version: str | None,
+             compression: str | None, as_json: bool) -> None:
+    """Save the active session to a .mcstructure file."""
+    try:
+        target = out_path or str(_session_path(ctx))
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            grid = sess.grid
+            fmt = int(format_version) if format_version else grid.format_version
+            comp = int(compression) if compression is not None else grid.compression
+            mcstructure.dump(grid, target, format_version=fmt, compression=comp)
+        _emit(True, "save", as_json,
+              data={"out": target, "size": list(grid.size), "format_version": fmt,
+                    "compression": comp, "bytes": Path(safe_join(target)).stat().st_size},
+              text=f"Saved {target}")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError,
+            SessionLockedError) as e:
+        _emit(False, "save", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "save_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("status")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_status(ctx: click.Context, as_json: bool) -> None:
+    """Show active session status (size, palette, undo/redo depth, file)."""
+    try:
+        target = _session_path(ctx)
+        with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            data = {
+                "session_file": str(target),
+                "exists": True,
+                "size": list(sess.grid.size),
+                "palette_count": len(sess.grid.palette),
+                "distinct_blocks": len(sess.grid.distinct_blocks()),
+                "undo_depth": len(sess.undo_stack),
+                "redo_depth": len(sess.redo_stack),
+                "bedrock_version": sess.bedrock_version,
+            }
+        _emit(True, "status", as_json, data=data)
+    except (FileNotFoundError, SessionLockedError) as e:
+        if isinstance(e, SessionLockedError):
+            _emit(False, "status", as_json, error=e.to_dict())
+            sys.exit(1)
+        _emit(True, "status", as_json,
+              data={"session_file": str(_session_path(ctx)), "exists": False,
+                    "undo_depth": 0, "redo_depth": 0})
+
+
+@main.command("undo")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_undo(ctx: click.Context, as_json: bool) -> None:
+    """Undo the last session mutation."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            ok = sess.undo()
+        _emit(True, "undo", as_json, data={"undone": ok, "size": list(sess.grid.size)},
+              text="undone" if ok else "nothing to undo")
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "undo", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "undo_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("redo")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_redo(ctx: click.Context, as_json: bool) -> None:
+    """Redo the last undone session mutation."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            ok = sess.redo()
+        _emit(True, "redo", as_json, data={"redone": ok, "size": list(sess.grid.size)},
+              text="redone" if ok else "nothing to redo")
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "redo", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "redo_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("set")
+@click.argument("coords", nargs=3, type=str)
+@click.argument("block")
+@click.argument("states", nargs=-1)
+@click.option("--dry-run", is_flag=True, help="Validate without writing.")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_set(ctx: click.Context, coords: tuple[str, str, str], block: str,
+            states: tuple[str, ...], dry_run: bool, as_json: bool) -> None:
+    """Set one cell: ``set X Y Z BLOCK [state=value ...]``."""
+    try:
+        x, y, z = _parse_int_triplet(list(coords), "set")
+        parsed = _parse_state_kv(states)
+        ops = [{"op": "set", "x": x, "y": y, "z": z, "block": block, "states": parsed}]
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            res = sess.apply_batch(ops, dry_run=dry_run)
+        _emit(True, "set", as_json,
+              data={"x": x, "y": y, "z": z, "block": block, **res})
+    except click.BadParameter as e:
+        _emit(False, "set", as_json, error={"code": "bad_param", "message": str(e)})
+        sys.exit(2)
+    except BatchError as e:
+        _emit(False, "set", as_json, error=e.to_dict())
+        sys.exit(1)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "set", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "set_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("fill")
+@click.argument("coords", nargs=6, type=str)
+@click.argument("block")
+@click.argument("states", nargs=-1)
+@click.option("--dry-run", is_flag=True, help="Validate without writing.")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_fill(ctx: click.Context, coords: tuple[str, ...], block: str,
+             states: tuple[str, ...], dry_run: bool, as_json: bool) -> None:
+    """Fill a box: ``fill X0 Y0 Z0 X1 Y1 Z1 BLOCK [state=value ...]``."""
+    try:
+        nums = _parse_int_triplet(list(coords[:3]), "fill min") 
+        nums2 = _parse_int_triplet(list(coords[3:]), "fill max")
+        parsed = _parse_state_kv(states)
+        ops = [{"op": "fill", "min": list(nums), "max": list(nums2),
+                "block": block, "states": parsed}]
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            res = sess.apply_batch(ops, dry_run=dry_run)
+        _emit(True, "fill", as_json, data={"min": list(nums), "max": list(nums2),
+                                            "block": block, **res})
+    except click.BadParameter as e:
+        _emit(False, "fill", as_json, error={"code": "bad_param", "message": str(e)})
+        sys.exit(2)
+    except BatchError as e:
+        _emit(False, "fill", as_json, error=e.to_dict())
+        sys.exit(1)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "fill", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "fill_failed", "message": str(e)})
         sys.exit(1)
 
 
@@ -277,34 +520,44 @@ def cmd_mirror(path: str | None, axis: str, out_path: str | None, as_json: bool)
 @click.pass_context
 def cmd_batch(ctx: click.Context, ops_file: str, in_path: str | None,
               out_path: str | None, dry_run: bool, as_json: bool) -> None:
-    """Apply an atomic JSON batch of operations."""
+    """Apply an atomic JSON batch of operations (rollback on any failure)."""
     try:
-        grid = _load_active_grid(in_path)
+        if in_path:
+            grid = mcstructure.load(in_path)
+            target = out_path or str(_session_path(ctx))
+            with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"],
+                              create_empty=True) as sess:
+                sess.snapshot()
+                sess.grid = grid
         ops = json.loads(safe_join(ops_file).read_text(encoding="utf-8"))
         if not isinstance(ops, list):
             raise BatchError("invalid_ops", "Batch file must be a JSON array of operations.")
-        sess = Session(grid=grid, path=Path(out_path or in_path or DEFAULT_SESSION_FILE),
-                       bedrock_version=ctx.obj["bedrock_version"], auto_save=not dry_run)
-        res = sess.apply_batch(ops, dry_run=dry_run)
+        target = out_path or in_path or str(_session_path(ctx))
+        with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"],
+                          create_empty=True) as sess:
+            res = sess.apply_batch(ops, dry_run=dry_run)
         _emit(True, "batch", as_json, data=res)
     except BatchError as e:
         _emit(False, "batch", as_json, error=e.to_dict())
         sys.exit(1)
     except (FileNotFoundError, json.JSONDecodeError, mcstructure.StructureError,
-            PathTraversalError) as e:
-        _emit(False, "batch", as_json, error={"code": "batch_failed", "message": str(e)})
+            PathTraversalError, SessionLockedError) as e:
+        _emit(False, "batch", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": "batch_failed", "message": str(e)})
         sys.exit(1)
 
 
-def _run_repl(bedrock_version: str) -> None:
-    """Interactive REPL (default when invoked with no subcommand)."""
-    sess = Session(
-        grid=VoxelGrid.new((16, 16, 16)),
-        path=DEFAULT_SESSION_FILE,
-        bedrock_version=bedrock_version,
-        auto_save=True,
-    )
-    click.echo(f"Bedrock Forge REPL (catalog {bedrock_version}). Type 'help' or 'quit'.")
+# ---------------------------------------------------------------------------
+# REPL — invokes the real Click command tree for every line
+# ---------------------------------------------------------------------------
+
+def _run_repl(obj: dict) -> None:
+    """Interactive REPL. Every line is dispatched through the Click command
+    tree (the same commands as one-shot mode); session commands mutate the
+    locked session file, so REPL state survives across lines and processes."""
+    click.echo(f"Bedrock Forge REPL (catalog {obj['bedrock_version']}). "
+               f"Type 'help' or 'quit'. Skill: {SKILL_PATH if SKILL_PATH.exists() else 'skills/bedrock-forge/SKILL.md'}")
     while True:
         try:
             line = input("forge> ").strip()
@@ -314,70 +567,24 @@ def _run_repl(bedrock_version: str) -> None:
         if not line:
             continue
         parts = shlex.split(line)
-        cmd, args = parts[0], parts[1:]
-        if cmd in ("quit", "exit"):
+        if not parts:
+            continue
+        if parts[0] in ("quit", "exit"):
             break
-        if cmd == "help":
-            click.echo("Commands: new <gen>, set x y z block [k=v...], fill x0 y0 z0 x1 y1 z1 block,")
-            click.echo("  rotate [rot90|rot180|rot270], mirror [x|z], undo, redo, inspect, export <path>, quit")
-        elif cmd == "undo":
-            click.echo("undone" if sess.undo() else "nothing to undo")
-        elif cmd == "redo":
-            click.echo("redone" if sess.redo() else "nothing to redo")
-        elif cmd == "inspect":
-            click.echo(f"size={sess.grid.size} palette={len(sess.grid.palette)}")
-        elif cmd == "new" and args:
-            sess.snapshot()
-            sess.grid = generate(args[0])
-            sess._maybe_autosave()
-            click.echo(f"generated {args[0]} {sess.grid.size}")
-        elif cmd == "set" and len(args) >= 4:
-            try:
-                x, y, z = int(args[0]), int(args[1]), int(args[2])
-            except ValueError:
-                click.echo(f"Error: set expects integer coords, got {args[:3]}")
-                continue
-            states = _parse_state_kv(tuple(a for a in args[4:] if "=" in a))
-            try:
-                sess.apply_batch([{"op": "set", "x": x, "y": y, "z": z, "block": args[3],
-                                   "states": states}])
-                click.echo("ok")
-            except BatchError as e:
-                click.echo(f"Error: {e.message} (op_index={e.op_index})")
-        elif cmd == "fill" and len(args) >= 7:
-            try:
-                nums = [int(a) for a in args[:6]]
-            except ValueError:
-                click.echo(f"Error: fill expects 6 integer coords, got {args[:6]}")
-                continue
-            try:
-                sess.apply_batch([{"op": "fill", "min": nums[:3], "max": nums[3:], "block": args[6]}])
-                click.echo("ok")
-            except BatchError as e:
-                click.echo(f"Error: {e.message} (op_index={e.op_index})")
-        elif cmd == "rotate" and len(args) <= 1:
-            kind = args[0] if args else "rot90"
-            if kind not in _TRANSFORM_KINDS:
-                click.echo(f"Error: rotate kind must be one of {_TRANSFORM_KINDS}")
-                continue
-            sess.snapshot()
-            sess.grid = sess.grid.transformed(kind)
-            sess._maybe_autosave()
-            click.echo(f"rotated {kind}: {sess.grid.size}")
-        elif cmd == "mirror" and len(args) <= 1:
-            axis = args[0] if args else "x"
-            if axis not in ("x", "z"):
-                click.echo("Error: mirror axis must be x or z")
-                continue
-            sess.snapshot()
-            sess.grid = sess.grid.transformed(f"mirror_{axis}")
-            sess._maybe_autosave()
-            click.echo(f"mirrored {axis}: {sess.grid.size}")
-        elif cmd == "export" and args:
-            mcstructure.dump(sess.grid, args[0])
-            click.echo(f"exported {args[0]}")
-        else:
-            click.echo(f"unknown or invalid command: {line}")
+        if parts[0] == "help":
+            parts = ["--help"]
+        try:
+            main.main(args=parts, standalone_mode=False, obj=obj,
+                      prog_name="cli-anything-bedrock-forge")
+        except SystemExit as e:
+            if e.code not in (0, None):
+                pass  # error already emitted as structured output
+        except click.ClickException as e:
+            click.echo(json.dumps({"ok": False, "command": parts[0],
+                                   "error": {"code": "bad_param", "message": e.format_message()}}))
+        except Exception as e:  # never a raw traceback in the REPL
+            click.echo(json.dumps({"ok": False, "command": parts[0],
+                                   "error": {"code": "internal", "message": str(e)}}))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+Usage: main version [OPTIONS]
+
+  Show Bedrock Forge and catalog version (contract-pinned JSON).
+
+Options:
+  --json  Emit structured JSON.
+  --help  Show this message and exit.

@@ -29,7 +29,7 @@ mcp = []
 
 [project.scripts]
 bedrock-forge = "bedrock_forge.cli:main"
-cli-anything-bedrock-forge = "bedrock_forge.cli:main"
+cli-anything-bedrock-forge = "cli_anything.bedrock_forge:main"
 forge = "bedrock_forge.cli:main"
 
 [project.urls]
@@ -38,6 +38,10 @@ Repository = "https://github.com/schoolonline12341-source/BlockBenchStructures-B
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"cli_anything.bedrock_forge" = ["skills/*/SKILL.md"]
+"bedrock_forge" = ["catalog.json", "skills/*/SKILL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

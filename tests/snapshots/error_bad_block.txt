@@ -1,0 +1,1 @@
+{"ok": false, "command": "validate-block", "error": {"code": "unknown_block", "message": "Unknown block 'minecraft:nope'. Did you mean one of these?", "block": "minecraft:nope", "state": null, "valid_alternatives": []}}

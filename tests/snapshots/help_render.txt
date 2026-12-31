@@ -1,0 +1,9 @@
+Usage: main render [OPTIONS] [PATH]
+
+  Render an isometric PNG of a structure.
+
+Options:
+  --out TEXT      Output PNG path.  [required]
+  --tile INTEGER  [default: 8]
+  --json
+  --help          Show this message and exit.

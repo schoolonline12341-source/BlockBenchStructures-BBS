@@ -8,7 +8,9 @@ unchanged; ``dry_run=True`` validates and previews without mutating.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -245,4 +247,171 @@ class Session:
         }
 
 
-__all__ = ["Session", "BatchError", "validate_op"]
+# ---------------------------------------------------------------------------
+# Exclusive file locking + persisted undo/redo (CLI-Anything session store)
+# ---------------------------------------------------------------------------
+
+class SessionLockedError(RuntimeError):
+    """Raised when the session file is locked by another process."""
+
+    def __init__(self, path: Path):
+        super().__init__(f"session file {path} is locked by another process")
+        self.code = "session_locked"
+        self.path = path
+
+    def to_dict(self) -> dict:
+        return {"code": self.code, "message": str(self), "path": str(self.path)}
+
+
+class SessionLock:
+    """Exclusive, non-blocking advisory lock on ``<path>.lock``.
+
+    POSIX uses fcntl.flock; Windows falls back to msvcrt.locking. A second
+    process trying to open the same session file gets :class:`SessionLockedError`
+    immediately instead of corrupting state.
+    """
+
+    def __init__(self, path: str | os.PathLike):
+        self.lock_path = Path(str(path) + ".lock")
+        self._fh = None
+
+    def acquire(self) -> None:
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.lock_path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                try:
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError:
+                    fh.close()
+                    raise SessionLockedError(Path(self.lock_path))
+            else:
+                import fcntl
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    fh.close()
+                    raise SessionLockedError(Path(self.lock_path))
+            self._fh = fh
+        except BaseException:
+            raise
+
+    def release(self) -> None:
+        if self._fh is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fh.seek(0)
+                    try:
+                        msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+                else:
+                    import fcntl
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._fh.close()
+                self._fh = None
+
+    def __enter__(self) -> "SessionLock":
+        self.acquire()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.release()
+
+
+def _sidecar_path(path: Path) -> Path:
+    return Path(str(path) + ".session.json")
+
+
+def save_session_state(sess: Session, path: str | os.PathLike) -> None:
+    """Persist grid + undo/redo stacks atomically under the session lock."""
+    from .io_utils import atomic_write_bytes as _awb, atomic_write_text as _awt, safe_join
+    p = safe_join(path)
+    data = mcstructure.dumps(sess.grid, format_version=sess.grid.format_version,
+                             compression=sess.grid.compression)
+    _awb(p, data)
+    side = {
+        "bedrock_version": sess.bedrock_version,
+        "undo": [base64.b64encode(mcstructure.dumps(g, 2, 0)).decode("ascii")
+                 for g in sess.undo_stack],
+        "redo": [base64.b64encode(mcstructure.dumps(g, 2, 0)).decode("ascii")
+                 for g in sess.redo_stack],
+        "max_undo": sess.max_undo,
+    }
+    _awt(_sidecar_path(p), json.dumps(side))
+
+
+def load_session_state(path: str | os.PathLike, bedrock_version: str = "1.26.70") -> Session:
+    """Load a session file (+ sidecar undo/redo) into a Session."""
+    from .io_utils import safe_join
+    p = safe_join(path)
+    if not p.exists():
+        raise FileNotFoundError(f"No session at {p}. Run 'new' or 'open' first.")
+    grid = mcstructure.loads(p.read_bytes())
+    sess = Session(grid=grid, path=p, bedrock_version=bedrock_version)
+    side = _sidecar_path(p)
+    if side.exists():
+        try:
+            meta = json.loads(side.read_text(encoding="utf-8"))
+            sess.undo_stack = [mcstructure.loads(base64.b64decode(x)) for x in meta.get("undo", [])]
+            sess.redo_stack = [mcstructure.loads(base64.b64decode(x)) for x in meta.get("redo", [])]
+            sess.max_undo = int(meta.get("max_undo", 50))
+        except Exception:
+            sess.undo_stack = []
+            sess.redo_stack = []
+    return sess
+
+
+class SessionStore:
+    """Context manager: exclusive lock + load + (dirty -> save) on exit.
+
+    Usage::
+
+        with SessionStore(path, bedrock_version=bv) as sess:
+            sess.apply_batch(ops)          # auto-saves on exit when dirty
+    """
+
+    def __init__(self, path: str | os.PathLike, bedrock_version: str = "1.26.70",
+                 create_empty: bool = False):
+        self.path = Path(path)
+        self.bedrock_version = bedrock_version
+        self.create_empty = create_empty
+        self._lock: SessionLock | None = None
+        self.sess: Session | None = None
+        self._dirty = False
+
+    def __enter__(self) -> Session:
+        self._lock = SessionLock(self.path)
+        self._lock.acquire()
+        if self.path.exists():
+            self.sess = load_session_state(self.path, self.bedrock_version)
+        elif self.create_empty:
+            self.sess = Session(grid=VoxelGrid.new((16, 16, 16)), path=self.path,
+                                bedrock_version=self.bedrock_version)
+        else:
+            self._lock.release()
+            raise FileNotFoundError(f"No session at {self.path}. Run 'new' or 'open' first.")
+        self.sess.path = self.path
+        self._orig_snapshot()
+        return self.sess
+
+    def _orig_snapshot(self) -> None:
+        self._orig = mcstructure.dumps(self.sess.grid, 2, 0)
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        try:
+            if exc_type is None and self.sess is not None:
+                now = mcstructure.dumps(self.sess.grid, 2, 0)
+                if self._dirty or now != self._orig:
+                    save_session_state(self.sess, self.path)
+        finally:
+            if self._lock is not None:
+                self._lock.release()
+
+
+
+__all__ = ["Session", "BatchError", "validate_op", "SessionLock", "SessionLockedError", "SessionStore", "load_session_state", "save_session_state"]

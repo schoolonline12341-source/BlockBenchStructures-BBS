@@ -94,5 +94,13 @@ def test_session_undo_redo_and_atomic_batch_50_ops(tmp_path: Path, monkeypatch: 
 def test_mcp_tools_list_and_hash():
     resp = handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     tools = resp["result"]["tools"]
-    assert len(tools) == 5
+    assert len(tools) == 10  # M3: curated 8-12 tool surface
+    names = {t["name"] for t in tools}
+    assert names == {"forge_new", "forge_inspect", "forge_check", "forge_validate_block",
+                     "forge_render", "forge_export", "forge_import", "forge_transform",
+                     "forge_batch", "forge_session"}
+    # every tool description states its side effect (read vs write)
+    for t in tools:
+        assert t["description"].startswith(("Read", "Write")), t["name"]
+        assert len(t["description"]) < 200
     assert len(tools_list_hash()) == 64

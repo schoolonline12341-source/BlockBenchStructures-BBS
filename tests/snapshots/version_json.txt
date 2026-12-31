@@ -1,0 +1,11 @@
+{
+  "command": "version",
+  "data": {
+    "bedrock_version": "1.26.70",
+    "generators": [
+      "medieval-house"
+    ],
+    "version": "0.1.0"
+  },
+  "ok": true
+}

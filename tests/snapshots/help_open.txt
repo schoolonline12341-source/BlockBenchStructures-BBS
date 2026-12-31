@@ -1,0 +1,7 @@
+Usage: main open [OPTIONS] PATH
+
+  Open a .mcstructure as the active session (copied into the session file).
+
+Options:
+  --json
+  --help  Show this message and exit.
