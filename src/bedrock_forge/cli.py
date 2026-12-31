@@ -548,6 +548,383 @@ def cmd_batch(ctx: click.Context, ops_file: str, in_path: str | None,
         sys.exit(1)
 
 
+
+# ---------------------------------------------------------------------------
+# Editing grammar (P2.1): thin CLI wrappers — every command builds batch ops
+# and runs them through the ONE executor (Session.apply_batch), identical to
+# REPL / batch files / MCP forge_batch.
+# ---------------------------------------------------------------------------
+
+def _run_ops(ctx: click.Context, command: str, ops: list[dict], as_json: bool,
+             dry_run: bool = False, out: str | None = None) -> None:
+    try:
+        target = out or str(_session_path(ctx))
+        with SessionStore(target, bedrock_version=ctx.obj["bedrock_version"],
+                          create_empty=True) as sess:
+            if not Path(target).exists() and not out:
+                pass
+            res = sess.apply_batch(ops, dry_run=dry_run)
+        _emit(True, command, as_json, data={**res, "command": command})
+    except BatchError as e:
+        _emit(False, command, as_json, error=e.to_dict())
+        sys.exit(1)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, command, as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError)
+              else {"code": f"{command}_failed", "message": str(e)})
+        sys.exit(1)
+
+
+def _vec3_opt(name: str):
+    return click.option(name, nargs=3, type=int, required=True, help=f"{name.upper()} as three ints.")
+
+
+@main.command("box")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_box(ctx, min, max, block, states, dry_run, as_json):
+    """Fill a solid box: box --min X Y Z --max X Y Z BLOCK [k=v...]."""
+    _run_ops(ctx, "box", [{"op": "box", "min": list(min), "max": list(max), "block": block,
+                            "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("hollow-box")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_hollow_box(ctx, min, max, block, states, dry_run, as_json):
+    """Shell of a box (walls/floor/ceiling): hollow-box --min .. --max .. BLOCK."""
+    _run_ops(ctx, "hollow-box", [{"op": "hollow-box", "min": list(min), "max": list(max),
+                                  "block": block, "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("line")
+@_vec3_opt("--p0")
+@_vec3_opt("--p1")
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_line(ctx, p0, p1, block, states, dry_run, as_json):
+    """3D line between two points: line --p0 X Y Z --p1 X Y Z BLOCK."""
+    _run_ops(ctx, "line", [{"op": "line", "p0": list(p0), "p1": list(p1), "block": block,
+                            "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("plane")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), required=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_plane(ctx, min, max, axis, block, states, dry_run, as_json):
+    """Plane perpendicular to an axis inside a region."""
+    _run_ops(ctx, "plane", [{"op": "plane", "min": list(min), "max": list(max), "axis": axis,
+                             "block": block, "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("cylinder")
+@click.option("--center", nargs=2, type=int, required=True, help="CX CZ")
+@click.option("--y0", type=int, required=True)
+@click.option("--y1", type=int, required=True)
+@click.option("--radius", type=float, required=True)
+@click.option("--axis", type=click.Choice(["x", "y", "z"]), default="y", show_default=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_cylinder(ctx, center, y0, y1, radius, axis, block, states, dry_run, as_json):
+    """Cylinder: cylinder --center CX CZ --y0 Y --y1 Y --radius R BLOCK."""
+    _run_ops(ctx, "cylinder", [{"op": "cylinder", "center": list(center), "y0": y0, "y1": y1,
+                               "radius": radius, "axis": axis, "block": block,
+                               "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("sphere")
+@_vec3_opt("--center")
+@click.option("--radius", type=float, required=True)
+@click.option("--hollow", is_flag=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_sphere(ctx, center, radius, hollow, block, states, dry_run, as_json):
+    """Sphere: sphere --center X Y Z --radius R [--hollow] BLOCK."""
+    _run_ops(ctx, "sphere", [{"op": "sphere", "center": list(center), "radius": radius,
+                             "hollow": hollow, "block": block,
+                             "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("stairs")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.argument("block")
+@click.option("--facing", type=int, default=0, show_default=True, help="weirdo_direction 0=E 1=W 2=S 3=N")
+@click.option("--upside-down", is_flag=True)
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_stairs(ctx, min, max, block, facing, upside_down, states, dry_run, as_json):
+    """Stair run filling a box."""
+    _run_ops(ctx, "stairs", [{"op": "stairs", "min": list(min), "max": list(max), "block": block,
+                             "facing": facing, "upside_down": upside_down,
+                             "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("slab")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.argument("block")
+@click.option("--upper", is_flag=True)
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_slab(ctx, min, max, block, upper, states, dry_run, as_json):
+    """One-block-thick slab layer in a region."""
+    _run_ops(ctx, "slab", [{"op": "slab", "min": list(min), "max": list(max), "block": block,
+                           "upper": upper, "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("wall")
+@_vec3_opt("--p0")
+@_vec3_opt("--p1")
+@click.option("--height", type=int, required=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_wall(ctx, p0, p1, height, block, states, dry_run, as_json):
+    """Vertical wall along a line: wall --p0 X Y Z --p1 X Y Z --height H BLOCK."""
+    _run_ops(ctx, "wall", [{"op": "wall", "p0": list(p0), "p1": list(p1), "height": height,
+                           "block": block, "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("rotated-box")
+@_vec3_opt("--center")
+@_vec3_opt("--size")
+@click.option("--quarter-turns", type=int, default=0, show_default=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_rotated_box(ctx, center, size, quarter_turns, block, states, dry_run, as_json):
+    """Box rotated about Y through quarter-turns*90 degrees around center."""
+    _run_ops(ctx, "rotated-box", [{"op": "rotated-box", "center": list(center), "size": list(size),
+                                   "quarter_turns": quarter_turns, "block": block,
+                                   "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("extrude")
+@click.argument("profile_file", type=str)
+@click.option("--y0", type=int, required=True)
+@click.option("--y1", type=int, required=True)
+@click.argument("block")
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_extrude(ctx, profile_file, y0, y1, block, states, dry_run, as_json):
+    """Extrude a 2D profile (JSON array of [x,z]) from y0 to y1."""
+    profile = json.loads(safe_join(profile_file).read_text(encoding="utf-8"))
+    _run_ops(ctx, "extrude", [{"op": "extrude", "profile": profile, "y0": y0, "y1": y1,
+                               "block": block, "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("copy")
+@_vec3_opt("--src-min")
+@_vec3_opt("--src-max")
+@_vec3_opt("--dst-min")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_copy(ctx, src_min, src_max, dst_min, dry_run, as_json):
+    """Copy a region inside the grid (paste)."""
+    _run_ops(ctx, "copy", [{"op": "copy", "src_min": list(src_min), "src_max": list(src_max),
+                             "dst_min": list(dst_min)}], as_json, dry_run)
+
+
+@main.command("array")
+@_vec3_opt("--src-min")
+@_vec3_opt("--src-max")
+@_vec3_opt("--offset")
+@click.option("--count", type=int, required=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_array(ctx, src_min, src_max, offset, count, dry_run, as_json):
+    """Repeat a region count times along offset."""
+    _run_ops(ctx, "array", [{"op": "array", "src_min": list(src_min), "src_max": list(src_max),
+                             "offset": list(offset), "count": count}], as_json, dry_run)
+
+
+@main.command("noise")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.argument("block")
+@click.option("--seed", type=int, default=0, show_default=True)
+@click.option("--threshold", type=float, default=0.5, show_default=True)
+@click.option("--base", type=str, default=None)
+@click.option("--state", "states", multiple=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_noise(ctx, min, max, block, seed, threshold, base, states, dry_run, as_json):
+    """Deterministic value-noise terrain fill."""
+    _run_ops(ctx, "noise", [{"op": "noise", "min": list(min), "max": list(max), "block": block,
+                            "seed": seed, "threshold": threshold, "base": base,
+                            "states": _parse_state_kv(states)}], as_json, dry_run)
+
+
+@main.command("clear")
+@_vec3_opt("--min")
+@_vec3_opt("--max")
+@click.option("--layer", type=click.Choice(["primary", "secondary"]), default="primary", show_default=True)
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_clear(ctx, min, max, layer, dry_run, as_json):
+    """Clear a region to structure void."""
+    _run_ops(ctx, "clear", [{"op": "clear", "min": list(min), "max": list(max), "layer": layer}],
+             as_json, dry_run)
+
+
+@main.command("palette")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_palette(ctx, as_json):
+    """List the session palette (index, block, states)."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            data = {"palette": [
+                {"index": i, "name": e.name, "states": {k: v for k, v in e.states.items()}}
+                for i, e in enumerate(sess.grid.palette)]}
+        _emit(True, "palette", as_json, data=data)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "palette", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError) else {"code": "palette_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("stats")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_stats(ctx, as_json):
+    """Session stats: size, filled cells, bounding box, block histogram."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            g = sess.grid
+            data = {"size": list(g.size), "volume": g.volume,
+                    "filled": sum(1 for v in g.primary if v != -1),
+                    "bounds": [list(b) for b in g.bounds()] if g.bounds() else None,
+                    "palette_count": len(g.palette),
+                    "histogram": g.block_counts()}
+        _emit(True, "stats", as_json, data=data)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "stats", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError) else {"code": "stats_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("history")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_history(ctx, as_json):
+    """Session history: undo/redo depths and sizes."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            data = {"undo_depth": len(sess.undo_stack), "redo_depth": len(sess.redo_stack),
+                    "undo_sizes": [list(g.size) for g in sess.undo_stack[-5:]],
+                    "redo_sizes": [list(g.size) for g in sess.redo_stack[-5:]],
+                    "current_size": list(sess.grid.size)}
+        _emit(True, "history", as_json, data=data)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "history", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError) else {"code": "history_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("snapshot")
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_snapshot(ctx, as_json):
+    """Force a session snapshot (persisted undo point)."""
+    try:
+        with SessionStore(_session_path(ctx), bedrock_version=ctx.obj["bedrock_version"]) as sess:
+            sess.snapshot()
+            data = {"undo_depth": len(sess.undo_stack)}
+        _emit(True, "snapshot", as_json, data=data)
+    except (FileNotFoundError, SessionLockedError) as e:
+        _emit(False, "snapshot", as_json,
+              error=e.to_dict() if isinstance(e, SessionLockedError) else {"code": "snapshot_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("info")
+@click.argument("path", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_info(ctx, path, as_json):
+    """Full info on a file or the session: summary + validation + floats."""
+    try:
+        grid = _load_active_grid(path, ctx)
+        cat = load_catalog(ctx.obj["bedrock_version"])
+        errs = grid.validate(cat)
+        data = {"size": list(grid.size), "palette_count": len(grid.palette),
+                "distinct_blocks": len(grid.distinct_blocks()),
+                "filled": sum(1 for v in grid.primary if v != -1),
+                "bounds": [list(b) for b in grid.bounds()] if grid.bounds() else None,
+                "format_version": grid.format_version, "compression": grid.compression,
+                "floating_clusters": len(grid.find_floating_clusters()),
+                "validation_errors": [e.to_dict() for e in errs]}
+        _emit(True, "info", as_json, data=data)
+    except (FileNotFoundError, mcstructure.StructureError) as e:
+        _emit(False, "info", as_json, error={"code": "info_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("diff")
+@click.argument("path_a")
+@click.argument("path_b")
+@click.option("--json", "as_json", is_flag=True)
+def cmd_diff(path_a: str, path_b: str, as_json: bool) -> None:
+    """Compare two .mcstructure files: size, block counts, silhouette diff."""
+    try:
+        ga = mcstructure.load(path_a)
+        gb = mcstructure.load(path_b)
+        ca, cb = ga.block_counts(), gb.block_counts()
+        keys = sorted(set(ca) | set(cb))
+        diffs = {k: {"a": ca.get(k, 0), "b": cb.get(k, 0)} for k in keys if ca.get(k, 0) != cb.get(k, 0)}
+        same_cells = ga.size == gb.size and sum(
+            1 for i in range(min(len(ga.primary), len(gb.primary))) if ga.primary[i] == gb.primary[i])
+        total = min(len(ga.primary), len(gb.primary))
+        data = {"a": path_a, "b": path_b, "size_a": list(ga.size), "size_b": list(gb.size),
+                "block_count_diffs": diffs, "same_size": ga.size == gb.size,
+                "same_cells": same_cells, "total_cells": total}
+        _emit(True, "diff", as_json, data=data)
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError) as e:
+        _emit(False, "diff", as_json, error={"code": "diff_failed", "message": str(e)})
+        sys.exit(1)
+
+
 # ---------------------------------------------------------------------------
 # REPL — invokes the real Click command tree for every line
 # ---------------------------------------------------------------------------
