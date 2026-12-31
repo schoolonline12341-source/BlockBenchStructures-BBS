@@ -37,7 +37,57 @@ jobs:
       # shipped them, which it never did. Required gates are the steps below.
       - name: cargo test
         run: cargo test --release
-      - name: pytest (unit + property + snapshots + subprocess harness + evals + hygiene)
+      - name: pytest test_cli_session_mcp
+        run: python -m pytest tests/test_cli_session_mcp.py -q
+
+      - name: pytest test_evals
+        run: python -m pytest tests/test_evals.py -q
+
+      - name: pytest test_floating_clusters
+        run: python -m pytest tests/test_floating_clusters.py -q
+
+      - name: pytest test_generators_recipes_checks
+        run: python -m pytest tests/test_generators_recipes_checks.py -q
+
+      - name: pytest test_harness_subprocess
+        run: python -m pytest tests/test_harness_subprocess.py -q
+
+      - name: pytest test_m5_worldgen_quality
+        run: python -m pytest tests/test_m5_worldgen_quality.py -q
+
+      - name: pytest test_mcp_tools
+        run: python -m pytest tests/test_mcp_tools.py -q
+
+      - name: pytest test_medieval_house_and_render
+        run: python -m pytest tests/test_medieval_house_and_render.py -q
+
+      - name: pytest test_nbt_and_mcstructure
+        run: python -m pytest tests/test_nbt_and_mcstructure.py -q
+
+      - name: pytest test_primitives
+        run: python -m pytest tests/test_primitives.py -q
+
+      - name: pytest test_properties
+        run: python -m pytest tests/test_properties.py -q
+
+      - name: pytest test_release_hygiene
+        run: python -m pytest tests/test_release_hygiene.py -q
+
+      - name: pytest test_rust_core
+        run: python -m pytest tests/test_rust_core.py -q
+
+      - name: pytest test_security
+        run: python -m pytest tests/test_security.py -q
+
+      - name: pytest test_snapshots
+        run: python -m pytest tests/test_snapshots.py -q
+
+      - name: pytest test_state_tag_types
+        run: python -m pytest tests/test_state_tag_types.py -q
+
+      - name: pytest test_transform_fidelity
+        run: python -m pytest tests/test_transform_fidelity.py -q
+      - name: pytest full suite (all files together)
         run: python -m pytest -q
       - name: MCP tools/list hash snapshot check
         run: python -m pytest tests/test_snapshots.py -q -k mcp
