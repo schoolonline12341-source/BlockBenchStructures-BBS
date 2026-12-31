@@ -17,8 +17,19 @@ mod imp {
     #[cfg_attr(not(target_os = "linux"), link(name = "z"))]
     extern "C" {
         fn compressBound(source_len: c_ulong) -> c_ulong;
-        fn compress2(dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, source_len: c_ulong, level: c_int) -> c_int;
-        fn uncompress(dest: *mut u8, dest_len: *mut c_ulong, source: *const u8, source_len: c_ulong) -> c_int;
+        fn compress2(
+            dest: *mut u8,
+            dest_len: *mut c_ulong,
+            source: *const u8,
+            source_len: c_ulong,
+            level: c_int,
+        ) -> c_int;
+        fn uncompress(
+            dest: *mut u8,
+            dest_len: *mut c_ulong,
+            source: *const u8,
+            source_len: c_ulong,
+        ) -> c_int;
         fn zlibVersion() -> *const std::os::raw::c_char;
     }
 
@@ -27,25 +38,48 @@ mod imp {
         let mut out = vec![0u8; bound as usize];
         let mut out_len = bound;
         let r = unsafe {
-            compress2(out.as_mut_ptr(), &mut out_len, data.as_ptr(), data.len() as c_ulong, level as c_int)
+            compress2(
+                out.as_mut_ptr(),
+                &mut out_len,
+                data.as_ptr(),
+                data.len() as c_ulong,
+                level as c_int,
+            )
         };
-        if r != 0 { return Err(format!("zlib compress failed: {r}")); }
+        if r != 0 {
+            return Err(format!("zlib compress failed: {r}"));
+        }
         out.truncate(out_len as usize);
         Ok(out)
     }
 
     pub fn decompress(data: &[u8], max_out: usize) -> Result<Vec<u8>, String> {
-        let mut cap = data.len().saturating_mul(4).max(1024).min(max_out.max(1024));
+        let mut cap = data
+            .len()
+            .saturating_mul(4)
+            .max(1024)
+            .min(max_out.max(1024));
         loop {
             let mut out = vec![0u8; cap];
             let mut out_len = cap as c_ulong;
             let r = unsafe {
-                uncompress(out.as_mut_ptr(), &mut out_len, data.as_ptr(), data.len() as c_ulong)
+                uncompress(
+                    out.as_mut_ptr(),
+                    &mut out_len,
+                    data.as_ptr(),
+                    data.len() as c_ulong,
+                )
             };
             match r {
-                0 => { out.truncate(out_len as usize); return Ok(out); }
-                -5 => { // BUF_ERROR: need more space
-                    if cap >= max_out { return Err(format!("decompressed output exceeds cap {max_out}")); }
+                0 => {
+                    out.truncate(out_len as usize);
+                    return Ok(out);
+                }
+                -5 => {
+                    // BUF_ERROR: need more space
+                    if cap >= max_out {
+                        return Err(format!("decompressed output exceeds cap {max_out}"));
+                    }
                     cap = (cap * 2).min(max_out);
                 }
                 e => return Err(format!("zlib decompress failed: {e}")),
@@ -56,7 +90,9 @@ mod imp {
     pub fn version() -> String {
         unsafe {
             let p = zlibVersion();
-            if p.is_null() { return "unknown".into(); }
+            if p.is_null() {
+                return "unknown".into();
+            }
             std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
         }
     }

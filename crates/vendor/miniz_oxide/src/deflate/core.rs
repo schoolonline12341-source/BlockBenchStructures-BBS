@@ -1143,8 +1143,8 @@ pub(crate) struct DictOxide {
 
 const fn probes_from_flags(flags: u32) -> [u32; 2] {
     [
-        1 + ((flags & 0xFFF) + 2) / 3,
-        1 + (((flags & 0xFFF) >> 2) + 2) / 3,
+        1 + (flags & 0xFFF).div_ceil(3),
+        1 + ((flags & 0xFFF) >> 2).div_ceil(3),
     ]
 }
 
@@ -1498,8 +1498,8 @@ fn compress_lz_codes(
         if flags & 1 == 1 {
             flags >>= 1;
 
-            let sym;
-            let num_extra_bits;
+            
+            
 
             let match_len = lz_code_buf[i & LZ_CODE_BUF_MASK] as usize;
 
@@ -1520,13 +1520,11 @@ fn compress_lz_codes(
                 u32::from(LEN_EXTRA[match_len]),
             );
 
-            if match_dist < 512 {
-                sym = SMALL_DIST_SYM[match_dist as usize] as usize;
-                num_extra_bits = SMALL_DIST_EXTRA[match_dist as usize] as usize;
+            let (sym, num_extra_bits) = if match_dist < 512 {
+                (SMALL_DIST_SYM[match_dist as usize] as usize, SMALL_DIST_EXTRA[match_dist as usize] as usize)
             } else {
-                sym = LARGE_DIST_SYM[(match_dist >> 8) as usize] as usize;
-                num_extra_bits = LARGE_DIST_EXTRA[(match_dist >> 8) as usize] as usize;
-            }
+                (LARGE_DIST_SYM[(match_dist >> 8) as usize] as usize, LARGE_DIST_EXTRA[(match_dist >> 8) as usize] as usize)
+            };
 
             debug_assert!(huff.code_sizes[1][sym] != 0);
             bb.put_fast(

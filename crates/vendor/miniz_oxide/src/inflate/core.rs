@@ -1039,11 +1039,7 @@ fn transfer(
     // special case that comes up surprisingly often. in the case that `source_pos`
     // is 1 less than `out_pos`, we can say that the entire range will be the same
     // value and optimize this to be a simple `memset`
-    let source_diff = if source_pos > out_pos {
-        source_pos - out_pos
-    } else {
-        out_pos - source_pos
-    };
+    let source_diff = source_pos.abs_diff(out_pos);
 
     // The last 3 bytes can wrap as those are dealt with separately at the end.
     // Use wrapping_sub rather than saturating for performance reasons here as

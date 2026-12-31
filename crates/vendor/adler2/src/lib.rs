@@ -11,7 +11,10 @@ impl Adler32 {
         Self { a: 1, b: 0 }
     }
     pub fn from_checksum(checksum: u32) -> Self {
-        Self { a: checksum & 0xFFFF, b: checksum >> 16 }
+        Self {
+            a: checksum & 0xFFFF,
+            b: checksum >> 16,
+        }
     }
     pub fn write_slice(&mut self, data: &[u8]) {
         // process in chunks to avoid overflow (5552 is the classic NMAX)
@@ -30,7 +33,9 @@ impl Adler32 {
 }
 
 impl Default for Adler32 {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
