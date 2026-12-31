@@ -1498,9 +1498,6 @@ fn compress_lz_codes(
         if flags & 1 == 1 {
             flags >>= 1;
 
-            
-            
-
             let match_len = lz_code_buf[i & LZ_CODE_BUF_MASK] as usize;
 
             let match_dist = lz_code_buf[(i + 1) & LZ_CODE_BUF_MASK] as u16
@@ -1521,9 +1518,15 @@ fn compress_lz_codes(
             );
 
             let (sym, num_extra_bits) = if match_dist < 512 {
-                (SMALL_DIST_SYM[match_dist as usize] as usize, SMALL_DIST_EXTRA[match_dist as usize] as usize)
+                (
+                    SMALL_DIST_SYM[match_dist as usize] as usize,
+                    SMALL_DIST_EXTRA[match_dist as usize] as usize,
+                )
             } else {
-                (LARGE_DIST_SYM[(match_dist >> 8) as usize] as usize, LARGE_DIST_EXTRA[(match_dist >> 8) as usize] as usize)
+                (
+                    LARGE_DIST_SYM[(match_dist >> 8) as usize] as usize,
+                    LARGE_DIST_EXTRA[(match_dist >> 8) as usize] as usize,
+                )
             };
 
             debug_assert!(huff.code_sizes[1][sym] != 0);

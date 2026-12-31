@@ -454,7 +454,7 @@ mod test {
             } else {
                 assert_eq!(status, MZStatus::Ok);
             }
-            part_out += res.bytes_written as usize;
+            part_out += res.bytes_written;
             part_in += res.bytes_consumed;
         }
 
