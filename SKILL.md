@@ -20,4 +20,10 @@ every command for structured agent output:
 - `forge render out.mcstructure --out preview.png --json` — render a headless isometric PNG.
 - `forge rotate --kind rot90 --json` / `forge mirror --axis z --json` — transform with directional-state rotation.
 - `forge validate-block minecraft:oak_log --state pillar_axis=y --json` — validate a block ID and states.
+- `forge new barn --width 22 --depth 12 --json` — 21 deterministic generators (barn, lighthouse, market-stall, stair-run, …); params bounds-checked (width/depth 8–256, stories 1–8).
+- `forge recipe apply examples/lighthouse.json --out lighthouse.mcstructure --json` — apply a versioned JSON recipe.
+- `forge check --json` / `forge explain --json` — full structural check; `explain` adds remediation suggestions (also MCP `forge_explain`).
+- `forge import-schem in.schem --out out.mcstructure --json` — Sponge v2/v3 .schem import; `forge export-bbmodel --out model.json --json` — Blockbench export.
+- `forge align/distribute/rotate-region/mirror-region/join/crop/trim-air/pad/offset … --json` — Phase 2 structural ops.
+- `forge select/copy/paste/duplicate/move/cut/erase … --json` + `forge layers …` — Phase 1 editor ops (31 MCP tools total).
 - Bare `forge` starts a REPL that runs the same command tree line by line.

@@ -48,3 +48,27 @@ lantern inside) scores **100.00 with all gates green** and was committed as
 `examples/cottage.json`. Every attempt is logged in `results.tsv`
 (`cottage-*` rows). `examples/cottage_iso.png` was visually reviewed (house with
 roof overhang, windows, grass pad). medieval_house and watchtower remain 100.00.
+
+## Phase 6 additions (2026-12-31): limits, fuzz, benchmarks
+
+Explicit limits (all violations are structured errors, never panics):
+
+| Limit | Value | Enforced in |
+|---|---|---|
+| grid axis | 512 (`MAX_GRID_AXIS`) | editor paste/resize/crop, mcstructure `MAX_DIMENSION` |
+| region cells | 1,000,000 (`MAX_REGION_CELLS`) | editor region ops + every batch op with `min`/`max` (`region_too_large`) |
+| batch ops | 10,000 (`MAX_BATCH_OPS`) | `session.apply_batch` (`batch_too_large`) |
+| palette entries | 8,192 (`MAX_PALETTE`) | `VoxelGrid.palette_lookup` |
+| NBT nesting | 64 (`MAX_NBT_DEPTH`) | `nbt._read_payload` (`NbtError`) |
+| NBT list/array lengths | 100M / 1B elements | `nbt._read_payload` |
+
+Writes are atomic (`io_utils.atomic_write_bytes`: temp file + rename, no
+leftovers); batches apply on a clone and roll back on any error. Fuzz tests
+(random NBT bytes, random mcstructure bytes, random batch op lists, random
+transform sequences) assert no exception other than the structured error
+types escapes.
+
+Repeatable benchmarks: `python3 tools/bench.py` measures generation
+(46x38 house, 256x256 barn), a 1000-op atomic batch, import/export
+round-trip, and full scoring against documented time/memory budgets
+(exit 1 on regression); results JSON kept out of git under `benchmarks/`.

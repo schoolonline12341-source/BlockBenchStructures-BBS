@@ -195,7 +195,12 @@ class _Reader:
             raise NbtError(f"invalid UTF-8 string at offset {self.pos - n}: {e}") from e
 
 
-def _read_payload(r: _Reader, tag_type: int) -> Any:
+MAX_NBT_DEPTH = 64  # hostile-input bound: deeply nested compounds/lists rejected
+
+
+def _read_payload(r: _Reader, tag_type: int, depth: int = 0) -> Any:
+    if depth > MAX_NBT_DEPTH:
+        raise NbtError(f"NBT nesting deeper than {MAX_NBT_DEPTH}")
     if tag_type == TAG_BYTE:
         return r.i8()
     if tag_type == TAG_SHORT:
@@ -226,7 +231,7 @@ def _read_payload(r: _Reader, tag_type: int) -> Any:
             raise NbtError(f"invalid list element type {elem}")
         if n > 100_000_000:
             raise NbtError(f"list too large: {n}")
-        values = [_read_payload(r, elem) for _ in range(n)]
+        values = [_read_payload(r, elem, depth + 1) for _ in range(n)]
         return (elem, values)
     if tag_type == TAG_COMPOUND:
         out: dict[str, NbtTag] = {}
@@ -237,7 +242,7 @@ def _read_payload(r: _Reader, tag_type: int) -> Any:
             if t not in TAG_NAMES or t == TAG_END:
                 raise NbtError(f"invalid tag type {t} at offset {r.pos - 1}")
             name = r.string()
-            out[name] = NbtTag(t, _read_payload(r, t))
+            out[name] = NbtTag(t, _read_payload(r, t, depth + 1))
         return out
     if tag_type == TAG_INT_ARRAY:
         n = r.u32()
@@ -270,7 +275,7 @@ def loads(data: bytes, endian: str = "<") -> NbtTag:
     if root_type not in TAG_NAMES:
         raise NbtError(f"invalid root tag type {root_type}")
     _name = r.string()
-    value = _read_payload(r, root_type)
+    value = _read_payload(r, root_type, 1)
     if r.remaining() != 0:
         raise NbtError(f"trailing {r.remaining()} bytes after root tag")
     return NbtTag(root_type, value)

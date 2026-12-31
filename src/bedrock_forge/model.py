@@ -50,6 +50,7 @@ HANGING_DECORATIONS: frozenset[str] = frozenset({
 # before a voxel counts as floating. See CONSTRAINTS.md and
 # VoxelGrid.find_floating_clusters.
 MAX_OVERHANG = 2
+MAX_PALETTE = 8192  # defensive bound; catalog holds 1507 blocks x states
 
 
 def _is_hanging(name: str) -> bool:
@@ -254,6 +255,8 @@ class VoxelGrid:
         key = entry.key()
         idx = self._palette_index.get(key)
         if idx is None:
+            if len(self.palette) >= MAX_PALETTE:
+                raise IndexError(f"palette full ({MAX_PALETTE} entries)")
             idx = len(self.palette)
             self.palette.append(entry)
             self._palette_index[key] = idx

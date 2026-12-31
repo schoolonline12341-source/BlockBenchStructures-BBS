@@ -27,6 +27,22 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phase 6: scale, reliability, security (2026-12-31)
+
+- New explicit limits, all enforced as structured errors (never panics):
+  grid axis 512, region cells 1,000,000 (now also guarding every batch op
+  with min/max — `region_too_large`), batch ops 10,000, palette 8,192,
+  NBT nesting depth 64, NBT array bounds.
+- New `tools/bench.py`: repeatable benchmarks (generate 46x38 + 256x256,
+  1000-op batch, import/export round-trip, full score) with documented
+  time/memory budgets, exit 1 on regression; artifacts under `benchmarks/`
+  (git-ignored).
+- Fuzz/property tests: 40 random NBT blobs, 30 random mcstructure blobs,
+  30 random batch op lists, 20 random transform sequences — no unstructured
+  exceptions; failed batches leave the grid byte-identical (atomicity);
+  atomic writes leave no temp files. Suite: 346 passed, evals 14/14,
+  offline smoke OK.
+
 ### Editor expansion Phases 4-5: interop, paths, offline verify, explain (2026-12-31)
 
 - New read-only command `explain [PATH]` + MCP tool `forge_explain`

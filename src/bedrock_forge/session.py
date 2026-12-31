@@ -339,8 +339,28 @@ class Session:
         if len(ops) > MAX_BATCH_OPS:
             raise BatchError("batch_too_large",
                              f"batch has {len(ops)} ops > limit {MAX_BATCH_OPS}")
+        from .editor import MAX_REGION_CELLS as _MRC
+
+        def _region_guard_idx(op: dict, idx: int, limit: int) -> None:
+            """Region-shaped ops may not address more than MAX_REGION_CELLS cells."""
+            mn, mx = op.get("min"), op.get("max")
+            if mn is None or mx is None:
+                return
+            try:
+                vol = 1
+                for a, b in zip(mn, mx):
+                    vol *= abs(int(b) - int(a)) + 1
+            except (TypeError, ValueError):
+                return
+            if vol > limit:
+                raise BatchError("region_too_large",
+                                 f"op {op.get('op')!r} region {mn}..{mx} has {vol} cells > limit {limit}",
+                                 op_index=idx)
         # Phase 1: validate every op against the typed schema (no mutation).
         kinds = [validate_op(op, idx) for idx, op in enumerate(ops)]
+        for idx, op in enumerate(ops):
+            if isinstance(op, dict) and "min" in op and "max" in op:
+                _region_guard_idx(op, idx, _MRC)
 
         catalog = load_catalog(self.bedrock_version)
         work = self.grid.clone()

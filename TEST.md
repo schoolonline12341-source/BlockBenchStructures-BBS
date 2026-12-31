@@ -21,10 +21,16 @@ $ cargo test --release
 test result: ok. 19 passed (forge-core lib) + bin/doc targets; 0 failed
 
 $ python -m pytest
-154 passed in ~11 s
+346 passed in ~26 s
 
 $ python evals/run_evals.py
-10/10 eval tasks passed
+14/14 eval tasks passed
+
+$ python3 tools/bench.py
+all benchmarks OK within documented budgets -> benchmarks/results.json
+
+$ bash tools/smoke_offline.sh
+OFFLINE SMOKE OK
 
 $ skills-ref validate skills/bedrock-forge && skills-ref validate src/cli_anything/bedrock_forge/skills/bedrock-forge
 Valid skill: skills/bedrock-forge

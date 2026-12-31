@@ -21,3 +21,6 @@ build/
 
 # quality-gate scratch dir
 /.quality/
+
+# benchmark artifacts (results.json kept out of git; regenerate via tools/bench.py)
+/benchmarks/
