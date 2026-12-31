@@ -1,0 +1,6 @@
+[package]
+name = "adler2"
+version = "2.0.0"
+edition = "2021"
+description = "Minimal vendored shim of the adler2 crate API used by miniz_oxide (Adler32::from_checksum/write_slice/checksum). Pure Rust, no dependencies."
+license = "MIT OR Apache-2.0"

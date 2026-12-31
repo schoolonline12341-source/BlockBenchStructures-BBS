@@ -3,5 +3,19 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.0"
+
+[[package]]
 name = "forge-core"
 version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+]
+
+[[package]]
+name = "miniz_oxide"
+version = "0.8.9"
+dependencies = [
+ "adler2",
+]

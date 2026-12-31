@@ -1,0 +1,15 @@
+[package]
+name = "miniz_oxide"
+version = "0.8.9"
+license = "MIT OR Zlib OR Apache-2.0"
+description = "Vendored pure-Rust DEFLATE (miniz_oxide 0.8.9, Frommi/miniz_oxide) with a local adler2 shim; used only on Windows where no system zlib exists. No crates.io dependencies."
+edition = "2021"
+
+[lib]
+name = "miniz_oxide"
+
+[dependencies]
+adler2 = { path = "../adler2" }
+
+[features]
+default = []

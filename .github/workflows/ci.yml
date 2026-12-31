@@ -18,25 +18,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # Standard cross-platform Rust toolchain (downloads from
+      # static.rust-lang.org on the runner — CI has full network).
+      # forge-core has no crates.io dependencies: Linux/macOS link the system
+      # zlib, Windows uses the vendored pure-Rust miniz_oxide
+      # (crates/vendor/, target-gated path dependency). No zigcc, no custom
+      # linker config — the committed .cargo/config.toml was removed (C1).
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - name: Install package + dev deps
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e . pytest hypothesis
-      - name: Rust core (PyPI toolchain; rustfmt/clippy when the wheel ships them)
+      - name: Rust core build + fmt + clippy
         run: |
-          pip install rustc-bin ziglang
-          printf '#!/bin/sh\nexec python3 -m ziglang cc "$@"\n' > /usr/local/bin/zigcc || true
-          chmod +x /usr/local/bin/zigcc || true
-          export PATH="$(python3 -c 'import rustc_bin,os;print(os.path.dirname(rustc_bin.__file__))')/bin:$PATH"
-          sh scripts/build_rust_core.sh
-          if command -v rustfmt >/dev/null 2>&1; then cargo fmt --check; fi
-          if command -v cargo-clippy >/dev/null 2>&1; then cargo clippy -- -D warnings; fi
-        continue-on-error: false
+          cargo build --release
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
       - name: cargo test
-        run: |
-          export PATH="$(python3 -c 'import rustc_bin,os;print(os.path.dirname(rustc_bin.__file__))')/bin:$PATH"
-          cargo test --release
-      - name: pytest (unit + property + snapshots + subprocess harness + evals)
+        run: cargo test --release
+      - name: pytest (unit + property + snapshots + subprocess harness + evals + hygiene)
         run: python -m pytest -q
       - name: MCP tools/list hash snapshot check
         run: python -m pytest tests/test_snapshots.py -q -k mcp

@@ -1,2 +1,0 @@
-[build]
-rustflags = ["-C", "linker=zigcc", "-C", "link-self-contained=no"]

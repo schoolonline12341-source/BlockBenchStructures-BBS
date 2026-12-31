@@ -2,8 +2,15 @@
 name = "forge-core"
 version = "0.1.0"
 edition = "2021"
-description = "Bedrock Forge Rust core: LE NBT + .mcstructure v1/v2 codec, ZYX voxel grid, transforms. Std-only (system zlib via FFI); no crates.io dependencies so a fresh clone builds offline."
+description = "Bedrock Forge Rust core: LE NBT + .mcstructure v1/v2 codec, ZYX voxel grid, transforms. No crates.io dependencies (system zlib on Linux/macOS; vendored pure-Rust miniz_oxide on Windows) so a fresh clone builds offline on every platform."
 license = "MIT"
+
+# Windows has no system zlib on GitHub runners: use the vendored pure-Rust
+# implementation there only (path deps, resolved offline; never built on
+# other platforms). Linux/macOS keep the system libz FFI for byte-identity
+# with Python's zlib module.
+[target.'cfg(windows)'.dependencies]
+miniz_oxide = { path = "../vendor/miniz_oxide" }
 
 [lib]
 name = "forge_core"
