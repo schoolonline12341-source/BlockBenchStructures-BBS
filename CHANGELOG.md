@@ -8,7 +8,7 @@ version that changes a public contract.
 
 ### Closeout (C1–C5, 2026-12-31)
 
-- **C1:** CI green on all 10 jobs (run 52950892506): standard
+- **C1:** CI green on all 10 jobs (run 52952012636): standard
   `dtolnay/rust-toolchain` on ubuntu/macos/windows; committed
   `.cargo/config.toml` (zigcc) removed; Linux/macOS link system zlib,
   Windows uses vendored pure-Rust `miniz_oxide` + `adler2` shim
@@ -40,7 +40,7 @@ version that changes a public contract.
   are now real CI gates on every matrix job (rustfmt/clippy components via
   `dtolnay/rust-toolchain@stable`); the codebase was formatted and
   clippy-fixed by a one-shot runner job (remaining 3 lints fixed by hand).
-  `TEST.md`/`CHANGELOG.md` cite the newest green run 52950892506 (10/10
+  `TEST.md`/`CHANGELOG.md` cite the newest green run 52952012636 (10/10
   jobs, fmt+clippy gates included). Vendored third-party code
   (`crates/vendor/`) is workspace-`exclude`d so the gates cover only our
   crates.

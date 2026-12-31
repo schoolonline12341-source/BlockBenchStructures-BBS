@@ -18,10 +18,10 @@
 
 ```
 $ cargo test --release
-test result: ok. 16 passed; 0 failed
+test result: ok. 19 passed (forge-core lib) + bin/doc targets; 0 failed
 
 $ python -m pytest
-101 passed in ~10 s
+154 passed in ~11 s
 
 $ python evals/run_evals.py
 10/10 eval tasks passed
@@ -48,7 +48,7 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 `cargo test --release`, per-file `pytest` steps + one full-suite step,
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
 `SKILL.md` copies. Latest green run (all 10 jobs success, every gate
-executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52950892506
+executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52952012636
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
