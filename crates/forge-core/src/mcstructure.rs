@@ -201,22 +201,18 @@ pub fn loads(data: &[u8]) -> Result<Grid, String> {
     }
 
     // block_position_data
-    if let Some(bpd) = sget("block_position_data") {
-        if let Nbt::Compound(items) = bpd {
-            for (k, v) in items {
-                if let Ok(idx) = k.parse::<i32>() {
-                    grid.bpd.push((idx, v.clone()));
-                }
+    if let Some(Nbt::Compound(items)) = sget("block_position_data") {
+        for (k, v) in items {
+            if let Ok(idx) = k.parse::<i32>() {
+                grid.bpd.push((idx, v.clone()));
             }
         }
     }
 
     // entities
-    if let Some(ent) = sget("entities") {
-        if let Nbt::List(_, items) = ent {
-            for v in items {
-                grid.entities.push(v.clone());
-            }
+    if let Some(Nbt::List(_, items)) = sget("entities") {
+        for v in items {
+            grid.entities.push(v.clone());
         }
     }
 

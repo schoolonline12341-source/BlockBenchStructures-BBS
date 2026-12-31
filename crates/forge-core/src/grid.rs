@@ -466,10 +466,9 @@ pub fn transform_states(states: &[(String, Nbt)], kind: &str) -> Vec<(String, Nb
 }
 
 /// Coordinate map for a transform kind (matches Python VoxelGrid._coord_map).
-pub fn coord_map(
-    size: [usize; 3],
-    kind: &str,
-) -> Box<dyn Fn(usize, usize, usize) -> (usize, usize, usize)> {
+pub type CoordMap = Box<dyn Fn(usize, usize, usize) -> (usize, usize, usize)>;
+
+pub fn coord_map(size: [usize; 3], kind: &str) -> CoordMap {
     let (sx, _sy, sz) = (size[0], size[1], size[2]);
     match kind {
         "rot90" => Box::new(move |x, y, z| (sz - 1 - z, y, x)),
