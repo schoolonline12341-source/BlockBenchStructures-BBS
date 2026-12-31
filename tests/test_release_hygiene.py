@@ -41,6 +41,20 @@ def test_no_committed_session_artifacts():
     assert ".bedrock-forge-session.mcstructure.*" in gitignore
 
 
+def test_ci_doc_claims_match_workflows_dir():
+    """docs/ci-bedrockci.md must not claim workflows that do not exist (drift check)."""
+    doc = (REPO / "docs" / "ci-bedrockci.md").read_text()
+    wf = {p.name for p in (REPO / ".github" / "workflows").glob("*")}
+    assert "ci.yml" in wf
+    # the doc says only ci.yml ships; any other workflow file would be a drift
+    assert wf == {"ci.yml"}, f"unexpected workflow files: {wf - {'ci.yml'}}"
+    assert "docs/templates/bedrockci.yml" in doc
+    assert (REPO / "docs" / "templates" / "bedrockci.yml").exists()
+    assert "laurhinch/bedrockci" in doc and "KurtThiemann/bedrock-addon-helper" in doc
+    # no template may be active: it must not live in .github/workflows
+    assert "bedrockci.yml" not in wf
+
+
 def test_workspace_clean_after_own_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     # running the CLI in a temp dir must not leave tracked-artifact patterns behind
     monkeypatch.chdir(tmp_path)

@@ -1,0 +1,42 @@
+# Opt-in, EULA-gated workflow template for validating exported .mcstructure
+# files on a real Bedrock Dedicated Server via laurhinch/bedrockci.
+#
+# NOT enabled by default: copy this file to .github/workflows/bedrockci.yml in
+# your own fork, accept the Minecraft EULA, and set the secrets below.
+# It is never a build/runtime dependency of Bedrock Forge and never runs in
+# the offline smoke test or in ci.yml.
+#
+# Required secrets:
+#   ACCEPT_EULA: "true"            (laurhinch/bedrockci --accept-eula gate)
+#   BDS_DOWNLOAD_URL: <official BDS zip URL>
+name: bedrockci (opt-in, EULA-gated)
+
+on:
+  workflow_dispatch:   # manual only — never on push/PR
+
+jobs:
+  bds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Install Bedrock Forge
+        run: python -m pip install .
+      - name: Build example structures
+        run: |
+          bedrock-forge recipe apply examples/medieval_house.json --out build/house.mcstructure --json
+          bedrock-forge recipe apply examples/watchtower.json --out build/watchtower.mcstructure --json
+      - name: Run bedrockci against real BDS (laurhinch/bedrockci)
+        env:
+          ACCEPT_EULA: ${{ secrets.ACCEPT_EULA }}
+          BDS_URL: ${{ secrets.BDS_DOWNLOAD_URL }}
+        run: |
+          pip install bedrockci
+          bedrockci --accept-eula "$ACCEPT_EULA" --bds-url "$BDS_URL" \
+            --structure-dir build --world-template docs/templates/bedrockci-world
+      - name: bah packaging check (KurtThiemann/bedrock-addon-helper)
+        run: |
+          pip install bedrock-addon-helper || true
+          bah pack --structures build --out build/pack.mcaddon || \
+            echo "bah not available; .mcaddon packaging skipped (documented optional interop)"
