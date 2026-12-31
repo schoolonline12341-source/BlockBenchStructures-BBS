@@ -127,7 +127,9 @@ def main() -> int:
         proc.stdin.close()  # type: ignore[union-attr]
         proc.wait(timeout=30)
     out = Path(__file__).parent / "results.json"
-    out.write_text(json.dumps({"workdir": str(workdir), "results": results,
+    # Committed artifact must be reproducible: the random temp workdir is
+    # intentionally excluded from the tracked results file.
+    out.write_text(json.dumps({"results": results,
                                "failures": failures}, indent=2))
     print(f"\n{len(results) - failures}/{len(results)} eval tasks passed; results -> {out}")
     return 1 if failures else 0

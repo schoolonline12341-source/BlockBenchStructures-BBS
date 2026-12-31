@@ -177,3 +177,51 @@ def test_bench_tool_runs_within_budgets():
                          capture_output=True, text=True, timeout=600)
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "OVER" not in cp.stdout
+
+
+def test_quality_gate_never_scores_stale_artifact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """If `recipe apply` fails but an old .quality artifact exists, the gate
+    must fail — it may never score the stale file."""
+    import importlib.util
+    import json as _json
+    repo = Path(__file__).resolve().parents[1]
+    # fake repo layout: examples/ + results.tsv + .quality/ with a stale artifact
+    fake = tmp_path / "repo"
+    (fake / "examples").mkdir(parents=True)
+    (fake / ".quality").mkdir()
+    (fake / "results.tsv").write_text("build\tpass\tscore\tfailed_gates\tcommit\tdate\n")
+    from bedrock_forge.generators import generate
+    from bedrock_forge import mcstructure as _m
+    stale = fake / ".quality" / "barn.mcstructure"
+    stale.write_bytes(_m.dumps(generate("barn"), 2, 0))  # bytes API: no safe_join
+    # broken recipe: apply must fail
+    (fake / "examples" / "barn.json").write_text(_json.dumps(
+        {"name": "barn", "version": 1, "bedrock_version": "1.26.70",
+         "steps": [{"op": "resize", "size": [0, 10, 10]}]}))
+    spec = importlib.util.spec_from_file_location("qg", repo / "tools" / "quality_gate.py")
+    qg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qg)
+    monkeypatch.setattr(qg, "REPO", fake)
+    monkeypatch.setattr(qg, "BUILDS", ["barn"])
+    import subprocess as _sp
+    real_run = _sp.run  # capture before patching the shared module
+    monkeypatch.setattr(qg.subprocess, "run",
+                        lambda *a, **k: _subprocess_run_repo(a, k, fake, real_run))
+    rc = qg.main()
+    assert rc == 1  # gate fails; the stale artifact was removed, never scored
+    assert not stale.exists()
+    rows = (fake / "results.tsv").read_text().strip().splitlines()
+    assert len(rows) == 1  # header only — no passing row appended
+
+
+def _subprocess_run_repo(a, k, fake, real_run):
+    """subprocess.run wrapper: git calls report the fake repo as clean HEAD."""
+    import subprocess as _sp
+    args = a[0] if a else k.get("args")
+    if isinstance(args, list) and args[:2] == ["git", "rev-parse"]:
+        return _sp.CompletedProcess(args, 0, "deadbee\n", "")
+    if isinstance(args, list) and args[:2] == ["git", "status"]:
+        return _sp.CompletedProcess(args, 0, "", "")
+    k2 = dict(k)
+    k2["cwd"] = fake
+    return real_run(*a, **k2)

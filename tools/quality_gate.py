@@ -39,14 +39,25 @@ def main() -> int:
         recipe = REPO / "examples" / f"{b}.json"
         out = REPO / ".quality" / f"{b}.mcstructure"
         out.parent.mkdir(exist_ok=True)
-        cli = [sys.executable, "-m", "bedrock_forge.cli", "recipe", "apply", str(recipe),
-               "--out", str(out), "--json"]
+        # Never score a stale artifact: remove any previous output first.
+        if out.exists():
+            out.unlink()
         env_path = str(REPO / "src")
         import os
         env = dict(os.environ, PYTHONPATH=env_path + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        cli = [sys.executable, "-m", "bedrock_forge.cli", "recipe", "apply", str(recipe),
+               "--out", str(out), "--json"]
         r = subprocess.run(cli, capture_output=True, text=True, cwd=REPO, env=env, timeout=300)
+        if r.returncode != 0 or not out.exists():
+            print(f"FAIL {b}: recipe apply failed (rc={r.returncode}): {r.stdout}{r.stderr}")
+            rc = 1
+            continue
         s = subprocess.run([sys.executable, "-m", "bedrock_forge.cli", "score", str(out), "--json"],
                            capture_output=True, text=True, cwd=REPO, env=env, timeout=300)
+        if s.returncode != 0:
+            print(f"FAIL {b}: score command rc={s.returncode}: {s.stdout}{s.stderr}")
+            rc = 1
+            continue
         try:
             d = json.loads(s.stdout)["data"]
         except Exception:

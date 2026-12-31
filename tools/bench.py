@@ -26,6 +26,33 @@ try:  # POSIX only — Windows has no `resource` module
 except ImportError:  # pragma: no cover - Windows
     resource = None
 
+
+def _mem_mib_windows() -> float | None:
+    """Peak RSS in MiB on Windows via GetProcessMemoryInfo (ctypes, no deps).
+
+    Returns None off-Windows (or on any failure) so the caller can fall back.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        size_t = getattr(wintypes, "SIZE_T", ctypes.c_size_t)
+
+        class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", size_t), ("WorkingSetSize", size_t),
+                        ("QuotaPeakPagedPoolUsage", size_t), ("QuotaPagedPoolUsage", size_t),
+                        ("QuotaPeakNonPagedPoolUsage", size_t), ("QuotaNonPagedPoolUsage", size_t),
+                        ("PagefileUsage", size_t), ("PeakPagefileUsage", size_t)]
+
+        pmc = PROCESS_MEMORY_COUNTERS()
+        pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+        proc = ctypes.windll.kernel32.GetCurrentProcess()
+        if not ctypes.windll.psapi.GetProcessMemoryInfo(proc, ctypes.byref(pmc), pmc.cb):
+            return None
+        return pmc.PeakWorkingSetSize / (1024.0 ** 2)
+    except Exception:  # noqa: BLE001 - not Windows / call failed -> fall back
+        return None
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
@@ -46,18 +73,26 @@ BUDGETS = {
 
 
 def _mem_mib() -> float | None:
-    """Peak RSS in MiB, cross-platform.
+    """Peak RSS in MiB on every platform.
 
-    Linux reports ru_maxrss in KiB; macOS reports bytes; Windows has no
-    `resource` module, so memory is reported as None (budget not enforced
-    there — time budgets still apply).
+    Linux reports ru_maxrss in KiB, macOS in bytes; Windows has no
+    `resource` module, so we use GetProcessMemoryInfo via ctypes there
+    (falls back to tracemalloc's Python-heap peak, then None).
     """
-    if resource is None:
-        return None
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if platform.system() == "Darwin":
-        return peak / (1024.0 ** 2)  # macOS: bytes
-    return peak / 1024.0  # Linux: KiB
+    if resource is not None:
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        if platform.system() == "Darwin":
+            return peak / (1024.0 ** 2)  # macOS: bytes
+        return peak / 1024.0  # Linux: KiB
+    if platform.system() == "Windows":
+        m = _mem_mib_windows()
+        if m is not None:
+            return m
+        import tracemalloc
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+        return tracemalloc.get_traced_memory()[1] / (1024.0 ** 2)
+    return None
 
 
 def _bench(fn, repeats: int = 3):
@@ -122,8 +157,7 @@ def main() -> int:
         v["mem_mib"] = round(mem, 1) if mem is not None else None
         b = BUDGETS[k]
         v["budget"] = b
-        mem_ok = mem is None or mem <= b["mem_mib"]  # unmeasured (Windows) -> not enforced
-        v["ok"] = v["median_s"] <= b["time_s"] and mem_ok
+        v["ok"] = v["median_s"] <= b["time_s"] and (mem is None or mem <= b["mem_mib"])
 
     out = {"tool": "bedrock_forge", "date": time.strftime("%Y-%m-%d"),
            "python": sys.version.split()[0], "results": results}
