@@ -48,7 +48,7 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 `cargo test --release`, per-file `pytest` steps + one full-suite step,
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
 `SKILL.md` copies. Latest green run (all 10 jobs success, every gate
-executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52942677812
+executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52950892506
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
