@@ -21,7 +21,7 @@ $ cargo test --release
 test result: ok. 19 passed (forge-core lib) + bin/doc targets; 0 failed
 
 $ python -m pytest
-346 passed in ~26 s
+347 passed in ~26 s (CI, with the Rust core built; locally without cargo: 337 passed + 10 rust-core tests skipped)
 
 $ python evals/run_evals.py
 14/14 eval tasks passed
