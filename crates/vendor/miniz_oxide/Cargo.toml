@@ -7,9 +7,12 @@ edition = "2021"
 
 [lib]
 name = "miniz_oxide"
+doctest = false  # vendored: upstream doctests are not part of our contract
 
 [dependencies]
 adler2 = { path = "../adler2" }
 
 [features]
-default = []
+default = ["with-alloc"]
+with-alloc = []
+std = ["with-alloc"]

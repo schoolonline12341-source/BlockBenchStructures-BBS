@@ -70,12 +70,9 @@ mod imp {
     }
 
     pub fn decompress(data: &[u8], max_out: usize) -> Result<Vec<u8>, String> {
-        let out = miniz_oxide::inflate::decompress_to_vec_zlib(data)
-            .map_err(|e| format!("zlib decompress failed: {e:?}"))?;
-        if out.len() > max_out {
-            return Err(format!("decompressed output exceeds cap {max_out}"));
-        }
-        Ok(out)
+        // bounded variant: never allocates beyond the caller's cap
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(data, max_out)
+            .map_err(|e| format!("zlib decompress failed: {e:?}"))
     }
 
     pub fn version() -> String {
