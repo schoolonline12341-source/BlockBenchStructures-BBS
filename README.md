@@ -28,8 +28,10 @@ Run `bedrock-forge` (or `forge`) with no subcommand to enter the interactive REP
 - **Lossless `.mcstructure` codec**: reads v1 and v2 (including v2 `compression=1` zlib), writes v1/v2, preserves unknown NBT fields, `block_position_data`, `entities`, and `structure_world_origin`.
 - **Multi-version block catalogs**: 1.20.0 / 1.21.50 / 1.26.70 selectable via
   `--bedrock-version`, validated offline via `validate-block`.
-- **Generators & recipes**: 17 deterministic generators (medieval-house is a
-  composition of shared parts), declarative JSON recipes (`examples/`),
+- **Generators & recipes**: 21 deterministic generators (barn, lighthouse,
+  market-stall, stair-run, … — all compositions of shared parts, bounds-checked),
+  declarative JSON recipes (`examples/`, six curated builds incl. quality-gated
+  barn/lighthouse/market_stall),
   structural `check` (floating clusters, door clearance, enclosed interior),
   `.schem` import and `.bbmodel` export.
 - **Quality gates**: `bedrock-forge score <build>` with hard gates +

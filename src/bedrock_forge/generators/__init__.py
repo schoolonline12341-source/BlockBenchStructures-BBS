@@ -12,6 +12,7 @@ from typing import Callable
 
 from ..model import VoxelGrid
 from .medieval_house import generate_medieval_house
+from .buildings import generate_barn, generate_lighthouse, generate_market_stall
 from . import parts
 
 GENERATORS: dict[str, Callable[..., VoxelGrid]] = {
@@ -32,12 +33,30 @@ GENERATORS: dict[str, Callable[..., VoxelGrid]] = {
     "path": parts.generate_path,
     "terrain-pad": parts.generate_terrain_pad,
     "detail-pass": parts.generate_detail_pass,
+    "barn": generate_barn,
+    "lighthouse": generate_lighthouse,
+    "market-stall": generate_market_stall,
+    "stair-run": parts.generate_stair_run,
+}
+
+# Documented parameter bounds (docs/generators.md). Invalid values raise
+# ValueError BEFORE the generator runs, so no file is ever written.
+PARAM_BOUNDS = {
+    "width": (8, 256),
+    "depth": (8, 256),
+    "stories": (1, 8),
 }
 
 
 def generate(kind: str, **kwargs: object) -> VoxelGrid:
     if kind not in GENERATORS:
         raise ValueError(f"Unknown generator {kind!r}. Available: {sorted(GENERATORS)}")
+    for pname, (lo, hi) in PARAM_BOUNDS.items():
+        if pname in kwargs:
+            v = kwargs[pname]
+            if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise ValueError(
+                    f"parameter {pname!r} must be an int in [{lo}, {hi}], got {v!r}")
     return GENERATORS[kind](**kwargs)
 
 

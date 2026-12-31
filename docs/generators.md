@@ -52,3 +52,20 @@ report.
 legend, bounding box, floating-cluster count, validation errors, and
 jigsaw/structure_block connector positions/directions (block-entity NBT is
 preserved through transforms).
+
+## Phase 3 additions (2026-12-31)
+
+- 4 new composable generators: `barn`, `lighthouse`, `market-stall`
+  (`generators/buildings.py`, compositions of shared parts + build ops) and
+  `stair-run` (parameterized stair flight). All deterministic per `seed`,
+  bounds-checked, and pass the structural gates (0 floating clusters, door
+  clearance clean).
+- Parameter bounds enforced in `generate()` **before** any file is
+  written: `width`/`depth` in [8, 256], `stories` in [1, 8]; violations raise
+  a structured error (`new --json` -> `{"ok": false, "error": ...}`, exit 1,
+  nothing written).
+- 3 new curated machine-readable example recipes beyond the showcase:
+  `examples/barn.json` (93.64), `examples/lighthouse.json` (100.0),
+  `examples/market_stall.json` (100.0), each with a rendered
+  `examples/<name>_iso.png` and a `results.tsv` row from
+  `tools/quality_gate.py` (BUILDS now covers all six examples).

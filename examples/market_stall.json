@@ -1,0 +1,536 @@
+{
+  "name": "market_stall",
+  "version": 1,
+  "bedrock_version": "1.26.70",
+  "seed": 5,
+  "steps": [
+    {
+      "op": "resize",
+      "size": [
+        18,
+        11,
+        12
+      ]
+    },
+    {
+      "op": "fill",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        18,
+        2,
+        12
+      ],
+      "block": "minecraft:grass_block"
+    },
+    {
+      "op": "fill",
+      "min": [
+        8,
+        1,
+        0
+      ],
+      "max": [
+        11,
+        2,
+        3
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        2,
+        3
+      ],
+      "p1": [
+        3,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        5,
+        2,
+        3
+      ],
+      "p1": [
+        5,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        7,
+        2,
+        3
+      ],
+      "p1": [
+        7,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        9,
+        2,
+        3
+      ],
+      "p1": [
+        9,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        11,
+        2,
+        3
+      ],
+      "p1": [
+        11,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        13,
+        2,
+        3
+      ],
+      "p1": [
+        13,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        2,
+        5
+      ],
+      "p1": [
+        3,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        5,
+        2,
+        5
+      ],
+      "p1": [
+        5,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        7,
+        2,
+        5
+      ],
+      "p1": [
+        7,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        9,
+        2,
+        5
+      ],
+      "p1": [
+        9,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        11,
+        2,
+        5
+      ],
+      "p1": [
+        11,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        13,
+        2,
+        5
+      ],
+      "p1": [
+        13,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        2,
+        7
+      ],
+      "p1": [
+        3,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        5,
+        2,
+        7
+      ],
+      "p1": [
+        5,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        7,
+        2,
+        7
+      ],
+      "p1": [
+        7,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        9,
+        2,
+        7
+      ],
+      "p1": [
+        9,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        11,
+        2,
+        7
+      ],
+      "p1": [
+        11,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        13,
+        2,
+        7
+      ],
+      "p1": [
+        13,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "box",
+      "min": [
+        2,
+        7,
+        2
+      ],
+      "max": [
+        16,
+        8,
+        9
+      ],
+      "block": "minecraft:spruce_planks"
+    },
+    {
+      "op": "stairs",
+      "min": [
+        2,
+        6,
+        2
+      ],
+      "max": [
+        16,
+        7,
+        3
+      ],
+      "block": "minecraft:spruce_stairs",
+      "facing": 0
+    },
+    {
+      "op": "box",
+      "min": [
+        6,
+        2,
+        4
+      ],
+      "max": [
+        13,
+        3,
+        5
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "set",
+      "x": 7,
+      "y": 3,
+      "z": 4,
+      "block": "minecraft:barrel"
+    },
+    {
+      "op": "set",
+      "x": 9,
+      "y": 3,
+      "z": 4,
+      "block": "minecraft:hay_block",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 3,
+      "z": 4,
+      "block": "minecraft:chest"
+    },
+    {
+      "op": "set",
+      "x": 4,
+      "y": 2,
+      "z": 7,
+      "block": "minecraft:barrel"
+    },
+    {
+      "op": "set",
+      "x": 4,
+      "y": 3,
+      "z": 7,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 12,
+      "y": 2,
+      "z": 7,
+      "block": "minecraft:chest"
+    },
+    {
+      "op": "set",
+      "x": 9,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 9,
+      "y": 3,
+      "z": 1,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 1
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        14,
+        2,
+        3
+      ],
+      "p1": [
+        14,
+        7,
+        3
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        14,
+        2,
+        5
+      ],
+      "p1": [
+        14,
+        7,
+        5
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        14,
+        2,
+        7
+      ],
+      "p1": [
+        14,
+        7,
+        7
+      ],
+      "height": 6,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    }
+  ]
+}

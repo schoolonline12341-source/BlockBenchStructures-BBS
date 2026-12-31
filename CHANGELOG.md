@@ -27,6 +27,20 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phase 3: generators and curated examples (2026-12-31)
+
+- +4 composable generators (`barn`, `lighthouse`, `market-stall`, `stair-run`)
+  built from shared parts — no core special cases; 21 generators total.
+  Deterministic per seed; verified identical bytes across runs.
+- Documented parameter bounds enforced in `generate()` before any write:
+  width/depth [8,256], stories [1,8]; structured error otherwise.
+- +3 curated example recipes beyond the showcase: `examples/barn.json`,
+  `examples/lighthouse.json`, `examples/market_stall.json` (+ iso PNGs);
+  all pass `forge score` hard gates (93.64 / 100.0 / 100.0) and are part of
+  `tools/quality_gate.py` BUILDS + `results.tsv`.
+- Tests: `tests/test_editor_phase3.py` (determinism, bounds errors, example
+  gates, recipe export round-trip). Full suite 204 passed.
+
 ### Editor expansion Phase 2: advanced structural operations (2026-12-31)
 
 - New ops/CLI/MCP (one engine): `snap` (normalize+clamp), `align`,

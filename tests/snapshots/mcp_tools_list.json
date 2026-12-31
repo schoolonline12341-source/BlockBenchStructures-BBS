@@ -10,6 +10,7 @@
         "generator": {
           "enum": [
             "balcony",
+            "barn",
             "chimney",
             "detail-pass",
             "doorway",
@@ -19,9 +20,12 @@
             "gable-roof",
             "hip-roof",
             "lantern",
+            "lighthouse",
+            "market-stall",
             "medieval-house",
             "overhang",
             "path",
+            "stair-run",
             "terrain-pad",
             "timber-frame",
             "wall-windowed",

@@ -1,6 +1,7 @@
-Usage: main new [OPTIONS] {balcony|chimney|detail-pass|doorway|dormer|fence-
-                run|foundation|gable-roof|hip-roof|lantern|medieval-
-                house|overhang|path|terrain-pad|timber-frame|wall-
+Usage: main new [OPTIONS] {balcony|barn|chimney|detail-
+                pass|doorway|dormer|fence-run|foundation|gable-roof|hip-
+                roof|lantern|lighthouse|market-stall|medieval-
+                house|overhang|path|stair-run|terrain-pad|timber-frame|wall-
                 windowed|window-box}
 
   Generate a new structure and store it in the active session.

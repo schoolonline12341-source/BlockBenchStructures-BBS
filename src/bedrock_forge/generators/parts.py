@@ -430,3 +430,25 @@ def generate_detail_pass(width: int = 16, depth: int = 16, seed: int = 42, **_kw
 __all__ = [n for n in dir() if n.startswith("generate_") or n in (
     "terrain_pad", "gravel_path", "foundation", "story_frame", "doorway",
     "ladder", "gable_roof", "chimney", "interior_props", "yard_props")]
+
+
+def generate_stair_run(width: int = 12, depth: int = 8, seed: int = 42, **_kw) -> VoxelGrid:
+    """Parameterized stair run: a straight flight climbing +y along +x with a
+    landing — demonstrates the stair part with bounds-checked parameters."""
+    w, d = max(8, int(width)), max(6, int(depth))
+    rise = min(6, d - 2)
+    g, rng = _demo_grid(w, rise + 3, d, seed)
+    terrain_pad(g, rng, w, d)
+    for i in range(min(w - 2, rise)):
+        # solid support under each step (no floating treads)
+        set_cell(g, 2 + i, 1 + i, 2, "minecraft:cobblestone")
+        set_cell(g, 2 + i, 1 + i, 3, "minecraft:cobblestone")
+        set_cell(g, 2 + i, 2 + i, 2, "minecraft:spruce_stairs", _stair(3))
+        set_cell(g, 2 + i, 2 + i, 3, "minecraft:spruce_stairs", _stair(3))
+    # landing on a solid base
+    fill_box(g, 2 + rise, 2, 2, w - 1, 2 + rise, d - 1, "minecraft:cobblestone")
+    fill_box(g, 2 + rise, 2 + rise, 2, w - 1, 3 + rise, d - 1, "minecraft:spruce_planks")
+    # railing posts on the ground (y=2 sits on the grass pad)
+    for x in range(2, w - 1, 2):
+        set_cell(g, x, 2, 1, "minecraft:oak_fence", _fence())
+    return g

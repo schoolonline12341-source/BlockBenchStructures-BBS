@@ -1,0 +1,476 @@
+{
+  "name": "barn",
+  "version": 1,
+  "bedrock_version": "1.26.70",
+  "seed": 7,
+  "steps": [
+    {
+      "op": "resize",
+      "size": [
+        22,
+        17,
+        12
+      ]
+    },
+    {
+      "op": "fill",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        22,
+        2,
+        12
+      ],
+      "block": "minecraft:grass_block"
+    },
+    {
+      "op": "fill",
+      "min": [
+        10,
+        1,
+        0
+      ],
+      "max": [
+        13,
+        2,
+        3
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "hollow-box",
+      "min": [
+        4,
+        2,
+        3
+      ],
+      "max": [
+        18,
+        10,
+        9
+      ],
+      "block": "minecraft:spruce_planks"
+    },
+    {
+      "op": "box",
+      "min": [
+        3,
+        9,
+        2
+      ],
+      "max": [
+        19,
+        10,
+        10
+      ],
+      "block": "minecraft:dark_oak_planks"
+    },
+    {
+      "op": "stairs",
+      "min": [
+        3,
+        10,
+        2
+      ],
+      "max": [
+        19,
+        16,
+        10
+      ],
+      "block": "minecraft:spruce_stairs",
+      "facing": 2
+    },
+    {
+      "op": "set",
+      "x": 10,
+      "y": 3,
+      "z": 3,
+      "block": "minecraft:dark_oak_door",
+      "states": {
+        "minecraft:cardinal_direction": "south",
+        "upper_block_bit": 0,
+        "door_hinge_bit": 0,
+        "open_bit": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 10,
+      "y": 4,
+      "z": 3,
+      "block": "minecraft:dark_oak_door",
+      "states": {
+        "minecraft:cardinal_direction": "south",
+        "upper_block_bit": 1,
+        "door_hinge_bit": 0,
+        "open_bit": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 3,
+      "z": 3,
+      "block": "minecraft:dark_oak_door",
+      "states": {
+        "minecraft:cardinal_direction": "south",
+        "upper_block_bit": 0,
+        "door_hinge_bit": 0,
+        "open_bit": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 4,
+      "z": 3,
+      "block": "minecraft:dark_oak_door",
+      "states": {
+        "minecraft:cardinal_direction": "south",
+        "upper_block_bit": 1,
+        "door_hinge_bit": 0,
+        "open_bit": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 4,
+      "y": 6,
+      "z": 5,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 4,
+      "y": 6,
+      "z": 7,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 17,
+      "y": 6,
+      "z": 5,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 17,
+      "y": 6,
+      "z": 7,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        5,
+        3,
+        4
+      ],
+      "p1": [
+        5,
+        6,
+        4
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        5,
+        3,
+        7
+      ],
+      "p1": [
+        5,
+        6,
+        7
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        8,
+        3,
+        4
+      ],
+      "p1": [
+        8,
+        6,
+        4
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        8,
+        3,
+        7
+      ],
+      "p1": [
+        8,
+        6,
+        7
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        11,
+        3,
+        4
+      ],
+      "p1": [
+        11,
+        6,
+        4
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        11,
+        3,
+        7
+      ],
+      "p1": [
+        11,
+        6,
+        7
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        14,
+        3,
+        4
+      ],
+      "p1": [
+        14,
+        6,
+        4
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "wall",
+      "p0": [
+        14,
+        3,
+        7
+      ],
+      "p1": [
+        14,
+        6,
+        7
+      ],
+      "height": 4,
+      "block": "minecraft:oak_log",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "box",
+      "min": [
+        5,
+        6,
+        4
+      ],
+      "max": [
+        17,
+        7,
+        8
+      ],
+      "block": "minecraft:dark_oak_planks"
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 7,
+      "z": 5,
+      "block": "minecraft:hay_block",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "set",
+      "x": 7,
+      "y": 3,
+      "z": 6,
+      "block": "minecraft:hay_block",
+      "states": {
+        "pillar_axis": "y"
+      }
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 3,
+      "z": 6,
+      "block": "minecraft:barrel"
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 4,
+      "z": 6,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 1,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 4,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 7,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 10,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 13,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 16,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 19,
+      "y": 2,
+      "z": 1,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 2,
+      "y": 2,
+      "z": 2,
+      "block": "minecraft:oak_fence",
+      "states": {
+        "minecraft:connection_east": 0,
+        "minecraft:connection_north": 0,
+        "minecraft:connection_south": 0,
+        "minecraft:connection_west": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 2,
+      "y": 3,
+      "z": 2,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 1
+      }
+    }
+  ]
+}
