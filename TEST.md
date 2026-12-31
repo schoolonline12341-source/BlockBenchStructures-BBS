@@ -53,9 +53,9 @@ UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 `offline-smoke`. Each matrix job executes: `cargo build --release`,
 `cargo test --release`, per-file `pytest` steps + one full-suite step,
 the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
-`SKILL.md` copies. Latest run (see Actions tab for current status): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions — the most recent run after the Phase 7 fixes is linked below.
-
-Latest run after Phase 7 fixes: https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52967387733 (was red on macOS/Windows due to `tools/bench.py` using Unix-only `resource`; fixed cross-platform in the follow-up commit)
+`SKILL.md` copies. Latest green run after the Phase 7 CI fixes (all 10 jobs success,
+including the macOS/Windows matrix that previously failed on
+`tools/bench.py`): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52971250761
 
 Portability notes (C1): no committed `.cargo/config.toml`; Linux links
 `:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
