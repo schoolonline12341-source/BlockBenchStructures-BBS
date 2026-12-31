@@ -9,7 +9,23 @@
         },
         "generator": {
           "enum": [
-            "medieval-house"
+            "balcony",
+            "chimney",
+            "detail-pass",
+            "doorway",
+            "dormer",
+            "fence-run",
+            "foundation",
+            "gable-roof",
+            "hip-roof",
+            "lantern",
+            "medieval-house",
+            "overhang",
+            "path",
+            "terrain-pad",
+            "timber-frame",
+            "wall-windowed",
+            "window-box"
           ],
           "type": "string"
         },

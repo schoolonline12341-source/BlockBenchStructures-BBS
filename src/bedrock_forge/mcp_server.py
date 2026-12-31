@@ -340,12 +340,9 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return _grid_summary(grid)
 
     if name == "forge_check":
+        from . import checks
         grid = mcstructure.load(_str_arg(args, "path"))
-        s = _grid_summary(grid)
-        return {
-            "ok": s["validation_errors"] == [] and s["floating_clusters"] == 0,
-            **s,
-        }
+        return checks.check_structure(grid)
 
     if name == "forge_validate_block":
         cat = load_catalog()

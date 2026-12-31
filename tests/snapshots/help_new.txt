@@ -1,4 +1,7 @@
-Usage: main new [OPTIONS] {medieval-house}
+Usage: main new [OPTIONS] {balcony|chimney|detail-pass|doorway|dormer|fence-
+                run|foundation|gable-roof|hip-roof|lantern|medieval-
+                house|overhang|path|terrain-pad|timber-frame|wall-
+                windowed|window-box}
 
   Generate a new structure and store it in the active session.
 
@@ -7,6 +10,8 @@ Options:
   --depth INTEGER    [default: 38]
   --stories INTEGER  [default: 3]
   --seed INTEGER     [default: 42]
+  --style TEXT       Wall style for house generators
+                     (timberframe|stone|plaster).  [default: timberframe]
   --out TEXT         Optional .mcstructure output path (default: the active
                      session file).
   --dry-run          Validate the generator parameters without writing.

@@ -23,13 +23,14 @@ from typing import Any
 
 import click
 
-from . import __version__, mcstructure
+from . import __version__, mcstructure, nbt
 from .catalog import CatalogError, load_catalog, validate_block
 from .generators import GENERATORS, generate
 from .io_utils import PathTraversalError, safe_join
 from .model import VoxelGrid
 from .render import ascii_layer, render_isometric
 from .session import BatchError, Session, SessionLockedError, SessionStore
+from . import checks, recipe as recipe_mod, schem, bbmodel
 
 DEFAULT_SESSION_FILE = Path(".bedrock-forge-session.mcstructure")
 
@@ -90,6 +91,35 @@ def _parse_int_triplet(raw: list[str], what: str) -> tuple[int, int, int]:
         ) from None
 
 
+
+def _palette_legend(grid: VoxelGrid) -> list[str]:
+    """One legend line per palette entry: index, block, states."""
+    lines = []
+    for i, e in enumerate(grid.palette):
+        states = ",".join(f"{k}={v}" for k, v in sorted(e.states.items()))
+        lines.append(f"[{i:02d}] {e.name}" + (f" {{{states}}}" if states else ""))
+    return lines
+
+
+def _connector_summary(grid: VoxelGrid) -> list[dict]:
+    """jigsaw / structure_block connector positions and directions from
+    block_position_data (block-entity NBT), preserved through transforms."""
+    out = []
+    for idx, data in sorted(grid.block_position_data.items()):
+        x, y, z = grid.coords(idx)
+        be = nbt.get_compound(data, "block_entity_data") or data
+        bid = nbt.get_string(be, "id", "") or ""
+        if "jigsaw" in bid.lower() or "structure_block" in bid.lower():
+            out.append({
+                "at": [x, y, z],
+                "id": bid,
+                "type": nbt.get_string(be, "metadata", "") or nbt.get_string(be, "data", "") or None,
+                "facing": nbt.get_string(be, "facing", "") or None,
+                "rotation": nbt.get_string(be, "rotation", "") or None,
+            })
+    return out
+
+
 def _session_path(ctx: click.Context) -> Path:
     return Path(ctx.obj.get("session") or DEFAULT_SESSION_FILE)
 
@@ -139,19 +169,23 @@ def version(ctx: click.Context, as_json: bool) -> None:
 @click.option("--depth", type=int, default=38, show_default=True)
 @click.option("--stories", type=int, default=3, show_default=True)
 @click.option("--seed", type=int, default=42, show_default=True)
+@click.option("--style", type=str, default="timberframe", show_default=True,
+              help="Wall style for house generators (timberframe|stone|plaster).")
 @click.option("--out", type=str, default=None, help="Optional .mcstructure output path "
               "(default: the active session file).")
 @click.option("--dry-run", is_flag=True, help="Validate the generator parameters without writing.")
 @click.option("--json", "as_json", is_flag=True)
 @click.pass_context
 def cmd_new(ctx: click.Context, generator_name: str, width: int, depth: int,
-            stories: int, seed: int, out: str | None, dry_run: bool, as_json: bool) -> None:
+            stories: int, seed: int, style: str, out: str | None, dry_run: bool, as_json: bool) -> None:
     """Generate a new structure and store it in the active session."""
     try:
-        grid = generate(generator_name, width=width, depth=depth, stories=stories, seed=seed)
+        grid = generate(generator_name, width=width, depth=depth, stories=stories,
+                        seed=seed, style=style)
         target = out or str(_session_path(ctx))
         data = {
             "generator": generator_name,
+            "style": style,
             "size": list(grid.size),
             "distinct_blocks": len(grid.distinct_blocks()),
             "palette_count": len(grid.palette),
@@ -217,8 +251,29 @@ def cmd_inspect(ctx: click.Context, path: str | None, layer: int | None, as_json
         errs = grid.validate(cat)
         if layer is not None:
             art = ascii_layer(grid, layer)
-            data = {"size": list(grid.size), "layer": layer, "ascii": art}
-            _emit(True, "inspect", as_json, data=data, text=art)
+            legend = _palette_legend(grid)
+            connectors = _connector_summary(grid)
+            b = grid.bounds()
+            data = {"size": list(grid.size), "layer": layer, "ascii": art,
+                    "legend": legend,
+                    "bounding_box": [list(b[0]), list(b[1])] if b else None,
+                    "floating_clusters": len(grid.find_floating_clusters()),
+                    "validation_errors": [e.to_dict() for e in errs],
+                    "connectors": connectors}
+            if as_json:
+                _emit(True, "inspect", as_json, data=data)
+            else:
+                click.echo(art)
+                click.echo(f"size={grid.size} bbox={data['bounding_box']} "
+                           f"floating_clusters={data['floating_clusters']} "
+                           f"validation_errors={len(data['validation_errors'])}")
+                click.echo("legend:")
+                for line in legend:
+                    click.echo("  " + line)
+                if connectors:
+                    click.echo("connectors (jigsaw/structure_block):")
+                    for c in connectors:
+                        click.echo("  " + json.dumps(c))
             return
         data = {
             "size": list(grid.size),
@@ -922,6 +977,112 @@ def cmd_diff(path_a: str, path_b: str, as_json: bool) -> None:
         _emit(True, "diff", as_json, data=data)
     except (FileNotFoundError, mcstructure.StructureError, PathTraversalError) as e:
         _emit(False, "diff", as_json, error={"code": "diff_failed", "message": str(e)})
+        sys.exit(1)
+
+
+
+# ---------------------------------------------------------------------------
+# Recipes, checks, import/export formats (P2.2)
+# ---------------------------------------------------------------------------
+
+@main.command("recipe")
+@click.argument("action", type=click.Choice(["apply", "export", "from-build"]))
+@click.argument("path", required=False)
+@click.option("--out", "out_path", default=None, help="Output .mcstructure (apply/export) or recipe JSON (from-build).")
+@click.option("--dry-run", is_flag=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_recipe(ctx: click.Context, action: str, path: str | None, out_path: str | None,
+               dry_run: bool, as_json: bool) -> None:
+    """Declarative recipes: recipe apply R.json | recipe export R.json | recipe from-build [session]."""
+    try:
+        if action == "apply":
+            if not path:
+                raise recipe_mod.RecipeError("missing_path", "recipe apply needs a recipe JSON path")
+            grid, summary = recipe_mod.run_recipe_file(path, dry_run=dry_run)
+            if out_path and not dry_run:
+                mcstructure.dump(grid, out_path, format_version=2, compression=1)
+                summary["exported"] = out_path
+            _emit(True, "recipe", as_json, data={"action": action, **summary})
+        elif action == "export":
+            if not path:
+                raise recipe_mod.RecipeError("missing_path", "recipe export needs a recipe JSON path")
+            doc = recipe_mod.load_recipe(path)
+            _emit(True, "recipe", as_json, data={"action": action, "recipe": doc})
+        else:  # from-build
+            grid = _load_active_grid(path, ctx)
+            doc = recipe_mod.recipe_from_build(grid, name=Path(out_path or "build").stem)
+            if out_path:
+                from .io_utils import atomic_write_text
+                atomic_write_text(safe_join(out_path), json.dumps(doc, indent=2))
+            _emit(True, "recipe", as_json, data={"action": action, "recipe": doc,
+                                                  "session_size": list(grid.size)})
+    except (recipe_mod.RecipeError, FileNotFoundError, mcstructure.StructureError,
+            PathTraversalError) as e:
+        _emit(False, "recipe", as_json,
+              error=e.to_dict() if isinstance(e, recipe_mod.RecipeError)
+              else {"code": "recipe_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("check")
+@click.argument("path", required=False)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_check(ctx: click.Context, path: str | None, as_json: bool) -> None:
+    """Full structural check: catalog validation, floating clusters, door
+    clearance, enclosed interior, bounds, histogram."""
+    try:
+        grid = _load_active_grid(path, ctx)
+        report = checks.check_structure(grid)
+        _emit(True, "check", as_json, data=report,
+              text=f"check: {'OK' if report['ok'] else 'FAILED'} "
+                   f"({report['floating_clusters']} floating clusters, "
+                   f"{len(report['validation_errors'])} validation errors, "
+                   f"{len(report['door_clearance_problems'])} door clearance problems)")
+        if not report["ok"]:
+            sys.exit(1)
+    except (FileNotFoundError, mcstructure.StructureError) as e:
+        _emit(False, "check", as_json, error={"code": "check_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("import-schem")
+@click.argument("schem_path")
+@click.option("--out", "out_path", required=True)
+@click.option("--json", "as_json", is_flag=True)
+def cmd_import_schem(schem_path: str, out_path: str, as_json: bool) -> None:
+    """Import a Sponge v2/v3 .schem (Java) into a Bedrock .mcstructure."""
+    try:
+        data = safe_join(schem_path).read_bytes()
+        grid, stats = schem.load_schem(data)
+        mcstructure.dump(grid, out_path, format_version=2, compression=1)
+        _emit(True, "import-schem", as_json,
+              data={"in": schem_path, "out": out_path, **stats},
+              text=f"Imported {schem_path} -> {out_path} {stats['size']} "
+                   f"({stats['mapped']} mapped, {stats['dropped']} dropped)")
+    except (schem.SchemError, FileNotFoundError, mcstructure.StructureError,
+            PathTraversalError) as e:
+        _emit(False, "import-schem", as_json,
+              error={"code": "import_failed", "message": str(e)})
+        sys.exit(1)
+
+
+@main.command("export-bbmodel")
+@click.argument("path", required=False)
+@click.option("--out", "out_path", required=True)
+@click.option("--json", "as_json", is_flag=True)
+@click.pass_context
+def cmd_export_bbmodel(ctx: click.Context, path: str | None, out_path: str, as_json: bool) -> None:
+    """Export Bedrock geometry JSON (.bbmodel-style) for a structure."""
+    try:
+        grid = _load_active_grid(path, ctx)
+        n = bbmodel.dump_bbmodel(grid, out_path)
+        _emit(True, "export-bbmodel", as_json,
+              data={"out": out_path, "bytes": n, "palette_count": len(grid.palette)},
+              text=f"Exported {out_path} ({n} bytes)")
+    except (FileNotFoundError, mcstructure.StructureError, PathTraversalError) as e:
+        _emit(False, "export-bbmodel", as_json, error={"code": "bbmodel_failed", "message": str(e)})
         sys.exit(1)
 
 

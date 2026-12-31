@@ -155,6 +155,8 @@ _OP_SCHEMA: dict[str, dict] = {
               "optional": {"mask": _is_mask, "layer": lambda v: v in ("primary", "secondary")}},
     "set-batch": {"required": {"cells": lambda v: isinstance(v, list) and all(isinstance(c, list) and len(c) >= 4 for c in v)},
                   "optional": {"mask": _is_mask}},
+    "resize": {"required": {"size": _is_vec3},
+               "optional": {"fill": lambda v: _is_int(v)}},
 }
 
 
@@ -396,6 +398,15 @@ class Session:
                                         work.primary[i] = -1
                                     else:
                                         work.secondary[i] = -1
+                    applied += 1
+
+                elif kind == "resize":
+                    nsz = tuple(op["size"])
+                    if any(v <= 0 for v in nsz) or max(nsz) > 512:
+                        raise BatchError("bad_size", f"resize size must be 1..512 per axis, got {nsz}", op_index=idx)
+                    if nsz != tuple(work.size):
+                        work = VoxelGrid.new(nsz, fill=op.get("fill", -1))
+                        # NOTE: resize replaces the grid (documented); recipes use it first
                     applied += 1
 
                 elif kind == "set-batch":

@@ -1,0 +1,11 @@
+{
+  "name": "medieval-house",
+  "version": 1,
+  "bedrock_version": "1.26.70",
+  "seed": 42,
+  "steps": [
+    {"generator": "medieval-house", "width": 46, "depth": 38, "stories": 3},
+    {"op": "set", "x": 5, "y": 2, "z": 6, "block": "minecraft:lantern", "states": {"hanging": 1}}
+  ],
+  "export": {"path": "medieval_house.mcstructure", "format_version": 2, "compression": 1}
+}

@@ -1,0 +1,173 @@
+{
+  "name": "watchtower",
+  "version": 1,
+  "bedrock_version": "1.26.70",
+  "seed": 7,
+  "steps": [
+    {
+      "op": "resize",
+      "size": [
+        12,
+        24,
+        12
+      ]
+    },
+    {
+      "op": "box",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        12,
+        2,
+        12
+      ],
+      "block": "minecraft:grass_block"
+    },
+    {
+      "op": "hollow-box",
+      "min": [
+        3,
+        2,
+        3
+      ],
+      "max": [
+        9,
+        14,
+        9
+      ],
+      "block": "minecraft:stone_bricks"
+    },
+    {
+      "op": "box",
+      "min": [
+        2,
+        14,
+        2
+      ],
+      "max": [
+        10,
+        15,
+        10
+      ],
+      "block": "minecraft:spruce_planks"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        15,
+        3
+      ],
+      "p1": [
+        9,
+        15,
+        3
+      ],
+      "height": 1,
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        15,
+        9
+      ],
+      "p1": [
+        9,
+        15,
+        9
+      ],
+      "height": 1,
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        3,
+        15,
+        3
+      ],
+      "p1": [
+        3,
+        15,
+        9
+      ],
+      "height": 1,
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "wall",
+      "p0": [
+        9,
+        15,
+        3
+      ],
+      "p1": [
+        9,
+        15,
+        9
+      ],
+      "height": 1,
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "set",
+      "x": 6,
+      "y": 15,
+      "z": 6,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 0
+      }
+    },
+    {
+      "op": "box",
+      "min": [
+        2,
+        16,
+        2
+      ],
+      "max": [
+        10,
+        17,
+        10
+      ],
+      "block": "minecraft:dark_oak_planks"
+    },
+    {
+      "op": "stairs",
+      "min": [
+        2,
+        17,
+        2
+      ],
+      "max": [
+        10,
+        22,
+        10
+      ],
+      "block": "minecraft:spruce_stairs",
+      "facing": 0
+    },
+    {
+      "op": "cylinder",
+      "center": [
+        6,
+        6
+      ],
+      "y0": 2,
+      "y1": 14,
+      "radius": 1,
+      "block": "minecraft:ladder"
+    }
+  ],
+  "export": {
+    "path": "watchtower.mcstructure",
+    "format_version": 2,
+    "compression": 1
+  }
+}

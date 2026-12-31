@@ -48,6 +48,13 @@ Common fields: `op` (string, required). Unknown fields are rejected
 ```
 - `kind`: `mirror_x` (default) or `mirror_z`
 
+### `resize` — replace the grid dimensions (recipes: use as first step)
+```json
+{"op": "resize", "size": [64, 32, 64], "fill": -1}
+```
+- `size`: 3 ints, each 1..512. The grid is replaced (documented; intended for
+  the start of a recipe before content exists).
+
 ## Response
 
 ```json

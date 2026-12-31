@@ -25,7 +25,7 @@ same commit.
 |---|---|---|
 | `forge_new` | **write** | Generate a deterministic structure into a `.mcstructure` file. Args: `generator` (enum), `width`, `depth`, `stories`, `seed`, `out` (required). |
 | `forge_inspect` | read | Size, palette, validation, floating clusters of a `.mcstructure` file. Args: `path` (required). |
-| `forge_check` | read | Full structural check: catalog validation, floating clusters, bounding box, block histogram. Args: `path` (required). |
+| `forge_check` | read | Full structural check: catalog validation, floating clusters, door/entry clearance, enclosed interior, bounds, block histogram. Args: `path` (required). |
 | `forge_validate_block` | read | Validate a Bedrock block ID + optional `states` object against the catalog. Args: `block` (required), `states`. |
 | `forge_render` | **write** | Render an isometric PNG preview. Args: `path`, `out` (required), `tile` (default 8). |
 | `forge_export` | **write** | Re-encode a file with `format_version` (1/2) and `compression` (0/1). Args: `input`, `out` (required). |
