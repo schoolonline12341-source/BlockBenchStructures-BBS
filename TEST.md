@@ -40,6 +40,22 @@ smoke) runs in `.github/workflows/ci.yml`.
 UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshots.py
 ```
 
+## CI status (closeout C1)
+
+`.github/workflows/ci.yml` runs on every push to `main`/`arena/*`:
+9 `test (OS, Python)` matrix jobs (ubuntu/macos/windows × 3.10/3.11/3.12) +
+`offline-smoke`. Each matrix job executes: `cargo build --release`,
+`cargo test --release`, per-file `pytest` steps + one full-suite step,
+the MCP `tools/list` hash snapshot check, and `skills-ref validate` on both
+`SKILL.md` copies. Latest green run (all 10 jobs success, every gate
+executing): https://github.com/schoolonline12341-source/BlockBenchStructures-BBS/actions/runs/52900558937
+
+Portability notes (C1): no committed `.cargo/config.toml`; Linux links
+`:libz.so.1`, macOS `-lz`, Windows uses the vendored pure-Rust
+`miniz_oxide` (`crates/vendor/`, target-gated path dep, `with-alloc`
+default). The sandbox-only `zigcc` linker lives only in
+`scripts/build_rust_core.sh` as an env var.
+
 ## Rust lint/format (maintainer-local)
 
 CI gates on `cargo build`/`cargo test` on all platforms. `cargo fmt --check`

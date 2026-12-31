@@ -6,6 +6,27 @@ version that changes a public contract.
 
 ## [0.2.0] — M3: harness, CI, MCP surface
 
+### Closeout (C1–C5, 2026-12-31)
+
+- **C1:** CI green on all 10 jobs (run 52900558937): standard
+  `dtolnay/rust-toolchain` on ubuntu/macos/windows; committed
+  `.cargo/config.toml` (zigcc) removed; Linux/macOS link system zlib,
+  Windows uses vendored pure-Rust `miniz_oxide` + `adler2` shim
+  (`crates/vendor/`, target-gated path dep). pytest runs per test file so
+  failures are visible in job step conclusions.
+- **C2:** session artifacts (`.bedrock-forge-session.mcstructure.*`)
+  untracked and gitignored; hygiene test asserts a clean tree.
+- **C3:** `docs/ci-bedrockci.md` rewritten to name the real opt-in tooling
+  (`laurhinch/bedrockci`, `KurtThiemann/bedrock-addon-helper`) with a
+  disabled-by-default template at `docs/templates/bedrockci.yml`; drift
+  test keeps the doc in sync with `.github/workflows/`.
+- **C4:** version aligned to `0.2.0` across `pyproject.toml`,
+  `__version__`, CLI `version --json`, snapshots, CHANGELOG and the CLI-Hub
+  entry; test asserts installed metadata matches.
+- **C5:** ADR-004 — Rust `forge-core` is the single engine of record; the
+  Python codec is the approved, byte-identity-tested fallback with a
+  removal plan.
+
 ### Added
 - CLI-Anything harness layout: `cli_anything.bedrock_forge` package with the
   `cli-anything-bedrock-forge` entry point; bare invocation starts a REPL that
