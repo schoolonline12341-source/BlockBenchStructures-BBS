@@ -5,49 +5,66 @@
   "seed": 11,
   "steps": [
     {
-      "generator": "timber-frame",
-      "width": 16,
-      "depth": 12
+      "op": "resize",
+      "size": [
+        16,
+        24,
+        12
+      ]
+    },
+    {
+      "op": "fill",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        16,
+        2,
+        12
+      ],
+      "block": "minecraft:grass_block"
     },
     {
       "op": "hollow-box",
       "min": [
-        4,
+        3,
         2,
-        4
+        3
       ],
       "max": [
-        12,
-        6,
-        8
+        13,
+        13,
+        9
       ],
       "block": "minecraft:white_terracotta"
     },
     {
       "op": "box",
       "min": [
-        3,
-        6,
-        3
+        2,
+        12,
+        2
       ],
       "max": [
+        14,
         13,
-        7,
-        9
+        10
       ],
       "block": "minecraft:dark_oak_planks"
     },
     {
       "op": "stairs",
       "min": [
-        3,
-        7,
-        3
+        2,
+        13,
+        2
       ],
       "max": [
-        13,
-        11,
-        9
+        14,
+        19,
+        10
       ],
       "block": "minecraft:spruce_stairs",
       "facing": 2
@@ -56,7 +73,7 @@
       "op": "set",
       "x": 8,
       "y": 3,
-      "z": 4,
+      "z": 3,
       "block": "minecraft:dark_oak_door",
       "states": {
         "minecraft:cardinal_direction": "south",
@@ -69,13 +86,96 @@
       "op": "set",
       "x": 8,
       "y": 4,
-      "z": 4,
+      "z": 3,
       "block": "minecraft:dark_oak_door",
       "states": {
         "minecraft:cardinal_direction": "south",
         "upper_block_bit": 1,
         "door_hinge_bit": 0,
         "open_bit": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 5,
+      "y": 6,
+      "z": 3,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 6,
+      "z": 3,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 5,
+      "y": 6,
+      "z": 8,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 11,
+      "y": 6,
+      "z": 8,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 3,
+      "y": 6,
+      "z": 5,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "x": 12,
+      "y": 6,
+      "z": 5,
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "box",
+      "min": [
+        0,
+        2,
+        5
+      ],
+      "max": [
+        2,
+        3,
+        8
+      ],
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "set",
+      "x": 1,
+      "y": 3,
+      "z": 6,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 0
+      }
+    },
+    {
+      "op": "set",
+      "x": 8,
+      "y": 3,
+      "z": 6,
+      "block": "minecraft:barrel"
+    },
+    {
+      "op": "set",
+      "x": 8,
+      "y": 4,
+      "z": 6,
+      "block": "minecraft:lantern",
+      "states": {
+        "hanging": 0
       }
     }
   ],

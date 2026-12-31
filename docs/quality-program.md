@@ -37,3 +37,14 @@ The harness publishes to CLI-Hub (HKUDS/CLI-Anything `registry.json`) via the
 ready-made entry in `cli-hub/registry-entry.json` — see `cli-hub/PUBLISH.md`
 for the exact PR contents and the post-merge verification (`cli-hub install
 bedrock-forge`).
+
+## Phase 2 run (2026-12-31, 18 attempts, budget 20)
+
+The bounded loop ran 18 candidate cottage recipes (baseline 86.11; wider/taller
+wall variants, L-wing, two-story, windows/decor). Only gate-passing improvements
+were kept; the winner (watchtower-style geometry: hollow walls + overlapping roof
+slab + stair roof, door on the long wall, glass windows, fence + lantern, barrel +
+lantern inside) scores **100.00 with all gates green** and was committed as
+`examples/cottage.json`. Every attempt is logged in `results.tsv`
+(`cottage-*` rows). `examples/cottage_iso.png` was visually reviewed (house with
+roof overhang, windows, grass pad). medieval_house and watchtower remain 100.00.

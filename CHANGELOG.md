@@ -27,6 +27,13 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Phase 2 quality loop (2026-12-31)
+
+- Bounded keep-or-revert loop executed: 18 cottage experiments (budget 20),
+  logged in `results.tsv`; winner scores 100.00 (was 86.11) and ships as
+  `examples/cottage.json` + `examples/cottage_iso.png`. All three example
+  builds now pass every `forge score` hard gate at 100.00.
+
 ### Final sign-off deviations fixed (2026-12-31)
 
 - `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`
