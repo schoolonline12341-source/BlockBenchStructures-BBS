@@ -20,6 +20,8 @@ The **single Python↔Rust boundary** is that subprocess protocol, driven by
 `src/bedrock_forge/rust_core.py`. `mcstructure.loads/dumps` and
 `VoxelGrid.transformed` call the Rust core when the binary is present and
 fall back to the pure-Python codec otherwise — output is **byte-identical**
+(the Python codec is an explicitly approved, golden-tested fallback for
+toolchain-less installs; decision and removal plan: `docs/adr/004-single-engine-with-tested-python-fallback.md`)
 either way (enforced by `tests/test_rust_core.py` golden tests: v1/c0, v2/c0,
 v2/c1 exports, all 7 transforms, cross-roundtrip stability).
 
