@@ -47,7 +47,18 @@ Run `bedrock-forge` (or `forge`) with no subcommand to enter the interactive REP
   distribute, join, crop/trim-air, pad, offset, snap — all atomic and
   undoable (`docs/editor.md`).
 - **Headless isometric PNG renderer**: Pillow-based, no GUI or display required.
-- **MCP server**: `python -m bedrock_forge.mcp_server` over stdio.
+- **Generators & examples (Phase 3)**: 21 deterministic generators
+  (barn/lighthouse/market-stall/stair-run included) with bounds-checked
+  parameters; 6 curated example recipes in `examples/` (all quality-gated,
+  see `results.tsv`).
+- **Explain (Phases 4/5)**: `explain` / MCP `forge_explain` report structural
+  failures with remediation suggestions; versioned recipe schema
+  (`version: 1`); Sponge `.schem` v2/v3 import + `.bbmodel` export.
+- **Limits & benchmarks (Phase 6)**: documented caps (axis 512, region
+  1M cells, batch 10k ops, palette 8192, NBT depth 64); `tools/bench.py`
+  repeatable benchmarks; fuzz tests guarantee untrusted input never panics.
+- **MCP server**: `python -m bedrock_forge.mcp_server` over stdio — 31 tools
+  (`docs/mcp-tools.md`).
 
 ## License
 

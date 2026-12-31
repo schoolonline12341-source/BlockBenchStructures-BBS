@@ -1,6 +1,6 @@
 # MCP tools
 
-Bedrock Forge exposes a curated **30-tool** MCP surface (12 core + 10 editor tools Phase 1 + 8 structural tools Phase 2) over stdio JSON-RPC
+Bedrock Forge exposes a curated **31-tool** MCP surface (12 core + 10 editor tools Phase 1 + 8 structural tools Phase 2 + `forge_explain` Phase 5) over stdio JSON-RPC
 (protocol pinned to MCP SDK v1.x wire format, `protocolVersion: "2024-11-05"`).
 Run the server with:
 
@@ -51,6 +51,9 @@ same commit.
 | `forge_trim_air` | **write** | Crop to content bounds. Args: `session`. |
 | `forge_pad` | **write** | Grow by `margin` (int or `[mx,my,mz]`). Args: `margin` (required), `session`. |
 | `forge_offset` | **write** | Shift content by `delta`. Args: `delta` (required), `resize`, `session`. |
+| `forge_connectors` | read | List and validate jigsaw/structure_block connectors (block-entity NBT preserved through transforms). Args: `path` (required). |
+| `forge_score` | read | Quality score 0-100 with hard gates (validation, floating, doors, connectors, bounds, palette). Args: `path`, `bedrock_version`. |
+| `forge_explain` | read | Explain check failures with per-problem remediation suggestions (read-only). Args: `path` (required). |
 
 ## Error contract
 

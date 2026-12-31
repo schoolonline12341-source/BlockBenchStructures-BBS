@@ -27,6 +27,20 @@ version that changes a public contract.
   Python codec is the approved, byte-identity-tested fallback with a
   removal plan.
 
+### Editor expansion Phase 7: docs and release checks (2026-12-31)
+
+- All three shipped `SKILL.md` copies (repo root, `skills/bedrock-forge`,
+  `src/cli_anything/bedrock_forge/skills/bedrock-forge`) synced and validated
+  (frontmatter + new command coverage for Phases 3-6).
+- `docs/mcp-tools.md` now lists all 31 tools (added `forge_connectors`,
+  `forge_score`, `forge_explain` rows; count 30 -> 31). Verified by script:
+  every `forge_*` name in docs exists in the server and vice versa; every
+  command mentioned in README/SKILL exists in the CLI (68 commands).
+- `README.md` feature list covers Phases 3-6; `TEST.md` results refreshed
+  (346 passed, 14/14 evals, bench OK, offline smoke OK).
+- No breaking changes to existing commands, JSON envelopes, exit codes,
+  schemas, or MCP contracts; no migration needed.
+
 ### Editor expansion Phase 6: scale, reliability, security (2026-12-31)
 
 - New explicit limits, all enforced as structured errors (never panics):
